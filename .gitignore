@@ -16,3 +16,6 @@ android/capacitor-cordova-android-plugins/build
 android/.idea
 .cache
 *.tsbuildinfo
+
+# Signing key handed to the user; never commit.
+signing/
