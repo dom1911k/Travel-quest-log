@@ -4,6 +4,7 @@ import type { Nav } from '../App';
 import { Card } from './ui';
 import { Sheet } from './Sheet';
 import { PhotoPicker, PhotoThumb } from './Photo';
+import { openViewer } from './PhotoViewer';
 import { updateDay, type DayRecord } from '../lib/db';
 import type { GuardState } from '../lib/guard';
 import { countdown } from '../lib/format';
@@ -72,11 +73,18 @@ export function HabitStrip({ info, rec, guard, now, nav }: { info: DayInfo; rec?
 
       {photoOpen && (
         <Sheet title="Journal page" onClose={() => setPhotoOpen(false)}>
-          {rec?.journalPhoto && <PhotoThumb path={rec.journalPhoto} className="h-64 w-full rounded-xl" />}
+          {rec?.journalPhoto && (
+            <button
+              className="block w-full"
+              onClick={() => openViewer([{ path: rec.journalPhoto!, day: info.day, at: rec.journalAt ?? Date.now(), city: info.city, kind: 'journal' }], 0)}
+            >
+              <PhotoThumb path={rec.journalPhoto} className="h-64 w-full rounded-xl" />
+            </button>
+          )}
           <PhotoPicker
             label={rec?.journalPhoto ? 'Replace the photo' : 'A photo of today’s page, kept in the app'}
             onPicked={(p) => {
-              set({ journalPhoto: p, journal: true });
+              set({ journalPhoto: p, journalAt: Date.now(), journal: true });
               setPhotoOpen(false);
             }}
           />

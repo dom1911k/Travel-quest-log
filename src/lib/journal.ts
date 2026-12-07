@@ -1,29 +1,6 @@
 import type { LogEntry } from './guard';
 import { addDays, dayKey, isOnsen, type Quest } from './trip';
 
-// ---- Trip log ----
-
-export type LogItem = { kind: 'quest'; t: number; quest: Quest } | { kind: 'journal'; photo: string };
-
-export interface LogDay {
-  day: string;
-  items: LogItem[];
-}
-
-/** Finished quests and journal-page photos, newest day first; within a day, quests in order then the journal page. */
-export function tripLog(quests: Quest[], days: { day: string; journalPhoto?: string }[]): LogDay[] {
-  const byDay = new Map<string, LogItem[]>();
-  const at = (d: string) => byDay.get(d) ?? (byDay.set(d, []), byDay.get(d)!);
-  for (const q of quests) if (q.status === 'done' && q.doneAt) at(dayKey(q.doneAt)).push({ kind: 'quest', t: q.doneAt, quest: q });
-  for (const d of days) if (d.journalPhoto) at(d.day).push({ kind: 'journal', photo: d.journalPhoto });
-  return [...byDay.entries()]
-    .sort((a, b) => (a[0] < b[0] ? 1 : -1))
-    .map(([day, items]) => ({
-      day,
-      items: items.sort((a, b) => (a.kind === 'journal' ? 1 : b.kind === 'journal' ? -1 : a.t - b.t)),
-    }));
-}
-
 // ---- Weekly review ----
 
 /** Monday of the week that `day` is in (weeks run Monday to Sunday). */

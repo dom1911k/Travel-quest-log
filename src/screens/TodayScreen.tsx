@@ -8,6 +8,7 @@ import { HabitStrip } from '../components/HabitStrip';
 import { QuestCard } from '../components/QuestCard';
 import { DoneSheet } from '../components/DoneSheet';
 import { QuickAddSheet } from '../components/QuickAddSheet';
+import { CaptureButton } from '../components/Moment';
 import { permissions, requiredDone, useGuardStatus } from '../lib/useGuardStatus';
 import { useGuardState, useTick } from '../lib/useGuardState';
 import { useDayRecord, useQuests, useToday } from '../lib/useToday';
@@ -50,7 +51,7 @@ export function TodayScreen({ nav }: { nav: Nav }) {
   );
 
   return (
-    <Screen title={today.overridden ? today.label : cityName(today.city)} subtitle={subtitle}>
+    <Screen title={today.overridden ? today.label : cityName(today.city)} subtitle={subtitle} right={<CaptureButton className="mt-1" />}>
       <UpdateNotice />
       {status && !requiredDone(status) && (
         <Card>

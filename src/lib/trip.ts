@@ -49,6 +49,9 @@ export interface Quest {
   status: QuestStatus;
   doneAt?: number;
   note?: string;
+  /** Up to 6; the first is the cover. */
+  photos?: string[];
+  /** Before round 2 a quest had one photo; migrated to `photos` (see album.ts). */
   photo?: string;
   source: 'seed' | 'user';
   addedAt: number;

@@ -55,6 +55,13 @@
             </intent-filter>
         </activity>
 
+        <!-- The trip book: an HTML photo book with Save as PDF and Share. -->
+        <activity
+            android:name=".album.TripBookActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|density"
+            android:exported="false"
+            android:theme="@style/BlockTheme" />
+
         <!-- The in-app sit timer: keeps counting with the screen off and rings a bell. -->
         <service
             android:name=".guard.TimerService"

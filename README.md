@@ -16,9 +16,9 @@ Quest data and the itinerary live in [`seed-quests.json`](seed-quests.json).
 | 1 | Blocklist, block screen, sit verification, evening window, emergency pass, guard log | ✅ |
 | 2 | Today screen, seed import, Give me a day, quest list, quick-add, done with note and photo | ✅ |
 | 3 | jpdb WebView, escape protection, strict profile, souvenirs, trip log, weekly review, export | ✅ |
-| Round 2 · A | Latest start for the window, evening reminder, "instead" items open apps, solo or with Risa | ✅ this build |
-| Round 2 · B | Documenting the trip: gallery copies, moments, photo of the day, Album, collections, trip book | next |
-| Round 2 · C | Polish: scroll position, remembered answers, tabs, haptics, evening palette | after that |
+| Round 2 · A | Latest start for the window, evening reminder, "instead" items open apps, solo or with Risa | ✅ |
+| Round 2 · B | Documenting the trip: gallery copies, moments, photo of the day, Album, collections, trip book | ✅ this build |
+| Round 2 · C | Polish: scroll position, remembered answers, tabs, haptics, evening palette | next |
 
 ---
 
@@ -158,6 +158,35 @@ Never uninstall to update: that deletes the data.
   and Risa quests. Your own choice survives seed updates.
 - **Seed v2:** 65 quests, a Photo category and four collections (used in part B). Merging keeps
   every status, note and photo.
+
+## Round 2, part B: documenting the trip
+
+- **Every camera photo is kept twice:** full size with its original EXIF (time, place) in the
+  gallery album **Japan Quest** (Pictures/Japan Quest), and a smaller copy in the app for its
+  screens. Photos picked from the gallery only get the app copy. If the gallery save ever fails,
+  the app copy stays and a one-time note says so.
+- **Up to six photos** per quest (when you mark it done, and later on the quest page) and per
+  moment. The first is the cover; press and hold a photo to make another the cover or remove it.
+  The gallery picker takes several at once.
+- **Moments:** the round camera button on Today opens the camera straight away; after the shot
+  there's an optional line, more photos, and Save. Press and hold the button to pick from the
+  gallery instead. A moment keeps its day, time and city, and can belong to a quest or a
+  collection.
+- **Photo of the day:** the star in the photo viewer. One per day; starring another moves it.
+  The evening reminder mentions it when the day has photos but none is starred.
+- **Album** (was Log): a chapter per stay (Tokyo twice) with a cover, its dates and a line like
+  "6 days · 9 quests · 3 baths"; inside, each day with its photo of the day, then moments,
+  finished quests and the journal page in time order. **Wall** is every photo, newest first, with
+  a divider per city. **This week** is at the top right.
+- **Viewer:** full screen from any photo; swipe through that day's photos (or a collection's),
+  pinch or double-tap to zoom, star it, share it.
+- **Collections** (Album → Collections, or the Collections row in Quests under Photo): manhole
+  covers, station stamps, shopfronts, baths. Each grows as you add photos (camera or gallery);
+  no counts, no empty slots.
+- **Photo quests:** marking one done opens the camera first, then asks for the line.
+- **Trip book** (Settings → Export and import): a quiet photo book with a cover, a chapter per
+  stay and the collections at the end. **Save as PDF** (the print dialog) or **Share** it as a
+  zip (the page plus its images).
 
 ## Testing on the Pixel
 

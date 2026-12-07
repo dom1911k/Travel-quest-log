@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { omiyageTotals, review, tripLog, weekStart, type Omiyage } from './journal';
+import { omiyageTotals, review, weekStart, type Omiyage } from './journal';
 import { parseBackup } from './backup';
 import type { LogEntry } from './guard';
 import type { Quest } from './trip';
@@ -15,18 +15,6 @@ const q = (id: string, doneAt?: number, over: Partial<Quest> = {}): Quest => ({
   source: 'seed',
   addedAt: 0,
   ...over,
-});
-
-describe('trip log', () => {
-  it('groups by guard day, newest first, journal page last', () => {
-    const log = tripLog(
-      [q('a', at(2026, 12, 15, 10)), q('b', at(2026, 12, 16, 2)), q('c', at(2026, 12, 16, 9)), q('open')],
-      [{ day: '2026-12-15', journalPhoto: 'photos/j.jpg' }, { day: '2026-12-14' }],
-    );
-    // 02:00 on the 16th still belongs to the 15th (the day resets at 04:00).
-    expect(log.map((d) => d.day)).toEqual(['2026-12-16', '2026-12-15']);
-    expect(log[1].items.map((i) => (i.kind === 'quest' ? i.quest.id : 'journal'))).toEqual(['a', 'b', 'journal']);
-  });
 });
 
 describe('weekly review', () => {

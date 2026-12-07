@@ -4,8 +4,10 @@ import type { Nav } from '../App';
 import { Button, Card, Screen } from '../components/ui';
 import { questChips, WithPicker } from '../components/QuestCard';
 import { DoneSheet } from '../components/DoneSheet';
-import { PhotoThumb } from '../components/Photo';
-import { deleteQuest, pickForToday, pickForTomorrow, reopen, setWith, skip } from '../lib/db';
+import { PhotoStrip } from '../components/PhotoStrip';
+import { openViewerAt } from '../components/PhotoViewer';
+import { useAlbum } from '../lib/useAlbum';
+import { deleteQuest, pickForToday, pickForTomorrow, reopen, setQuestPhotos, setWith, skip } from '../lib/db';
 import { mapsHref } from '../lib/maps';
 import { CATEGORIES, cityName } from '../lib/trip';
 import { dateTime } from '../lib/format';
@@ -14,6 +16,7 @@ import { useQuest } from '../lib/useToday';
 export function QuestScreen({ nav, id }: { nav: Nav; id: string }) {
   const q = useQuest(id);
   const [doneOpen, setDoneOpen] = useState(false);
+  const album = useAlbum();
 
   if (!q) return <Screen title="" onBack={nav.back}>{null}</Screen>;
   const category = CATEGORIES.find((c) => c.id === q.category)?.label ?? q.category;
@@ -42,7 +45,18 @@ export function QuestScreen({ nav, id }: { nav: Nav; id: string }) {
             <Check size={18} strokeWidth={2.6} /> Done {q.doneAt ? dateTime(q.doneAt).slice(0, 10) : ''}
           </p>
           {q.note && <p className="mt-1 text-[15px] text-ink">“{q.note}”</p>}
-          {q.photo && <PhotoThumb path={q.photo} className="mt-3 h-56 w-full rounded-xl" />}
+          <div className="mt-3">
+            <PhotoStrip
+              photos={q.photos ?? []}
+              onChange={(p) => void setQuestPhotos(q.id, p)}
+              onOpen={(i) => {
+                const path = q.photos![i];
+                const day = album?.photos.find((p) => p.path === path)?.day;
+                openViewerAt(day && album ? album.dayPhotos(day) : (album?.photos.filter((p) => p.questId === q.id) ?? []), path);
+              }}
+              addLabel="Add photos"
+            />
+          </div>
         </Card>
       )}
 
@@ -65,7 +79,7 @@ export function QuestScreen({ nav, id }: { nav: Nav; id: string }) {
         )}
         {q.status === 'done' && (
           <Button kind="outline" className="w-full" onClick={() => setDoneOpen(true)}>
-            Edit note or photo
+            Edit the line or photos
           </Button>
         )}
         <div className="flex gap-2">

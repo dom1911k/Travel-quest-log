@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Plus } from 'lucide-react';
+import { ChevronRight, Images, Plus } from 'lucide-react';
 import type { Nav } from '../App';
 import { Screen } from '../components/ui';
 import { QuestCard } from '../components/QuestCard';
@@ -86,6 +86,16 @@ export function QuestsScreen({ nav }: { nav: Nav }) {
       </div>
 
       {quests && shown.length === 0 && <p className="px-1 py-6 text-center text-[15px] text-ink-soft">Nothing here yet. Add one with +.</p>}
+      {cat === 'photo' && (
+        <button
+          onClick={() => nav.open('collections')}
+          className="flex min-h-12 w-full items-center gap-3 rounded-2xl px-3 text-left text-[15px] text-ink-soft active:bg-line/40"
+        >
+          <Images size={19} className="text-indigo" />
+          <span className="flex-1">Collections</span>
+          <ChevronRight size={18} className="text-ink-faint" />
+        </button>
+      )}
       <div className="space-y-2.5">
         {shown.map((q) => (
           <QuestCard key={q.id} q={q} showCity={city === 'all'} onClick={() => nav.open('quest', { id: q.id })} />

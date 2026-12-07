@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Camera, ImagePlus } from 'lucide-react';
-import { photoSrc, savePhoto } from '../lib/photos';
+import { photoSrc, pickPhotos, takePhoto } from '../lib/photos';
 
 /** Shows a stored photo (a path in app storage, or a data URL in the browser). */
 export function PhotoThumb({ path, className = '' }: { path: string; className?: string }) {
@@ -15,24 +15,17 @@ export function PhotoThumb({ path, className = '' }: { path: string; className?:
   return src ? <img src={src} alt="" className={`object-cover ${className}`} /> : <div className={`bg-line ${className}`} />;
 }
 
-/** "Camera" and "Gallery" buttons; hands back the saved photo's path. */
+/** "Camera" and "Gallery" buttons for a single photo; hands back the saved photo's path. */
 export function PhotoPicker({ onPicked, label = 'Add a photo' }: { onPicked: (path: string) => void; label?: string }) {
-  const camera = useRef<HTMLInputElement>(null);
-  const gallery = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
 
-  const take = async (files: FileList | null) => {
-    const f = files?.[0];
-    if (!f) return;
+  const take = async (camera: boolean) => {
     setBusy(true);
     try {
-      onPicked(await savePhoto(f));
-    } catch (e) {
-      alert(`Could not save the photo: ${String(e)}`);
+      const shot = camera ? await takePhoto() : (await pickPhotos(1))[0];
+      if (shot) onPicked(shot.path);
     } finally {
       setBusy(false);
-      if (camera.current) camera.current.value = '';
-      if (gallery.current) gallery.current.value = '';
     }
   };
 
@@ -40,15 +33,13 @@ export function PhotoPicker({ onPicked, label = 'Add a photo' }: { onPicked: (pa
     <div>
       <p className="mb-2 text-[14px] text-ink-soft">{busy ? 'Saving the photo…' : label}</p>
       <div className="flex gap-2">
-        <button disabled={busy} onClick={() => camera.current?.click()} className="flex min-h-12 flex-1 items-center justify-center gap-2 rounded-xl border border-line text-[15px] font-semibold text-indigo active:bg-indigo-soft disabled:opacity-40">
+        <button disabled={busy} onClick={() => void take(true)} className="flex min-h-12 flex-1 items-center justify-center gap-2 rounded-xl border border-line text-[15px] font-semibold text-indigo active:bg-indigo-soft disabled:opacity-40">
           <Camera size={19} /> Camera
         </button>
-        <button disabled={busy} onClick={() => gallery.current?.click()} className="flex min-h-12 flex-1 items-center justify-center gap-2 rounded-xl border border-line text-[15px] font-semibold text-indigo active:bg-indigo-soft disabled:opacity-40">
+        <button disabled={busy} onClick={() => void take(false)} className="flex min-h-12 flex-1 items-center justify-center gap-2 rounded-xl border border-line text-[15px] font-semibold text-indigo active:bg-indigo-soft disabled:opacity-40">
           <ImagePlus size={19} /> Gallery
         </button>
       </div>
-      <input ref={camera} type="file" accept="image/*" capture="environment" hidden onChange={(e) => void take(e.target.files)} />
-      <input ref={gallery} type="file" accept="image/*" hidden onChange={(e) => void take(e.target.files)} />
     </div>
   );
 }

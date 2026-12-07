@@ -10,15 +10,21 @@ export const closeTopSheet = (): boolean => {
   return true;
 };
 
-/** A bottom sheet over the screen. Tapping outside or Android back closes it. */
-export function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+/** Lets Android back close an overlay (a sheet, the photo viewer) while it's open. */
+export function useBackClose(onClose: () => void, active = true) {
   useEffect(() => {
+    if (!active) return;
     open.push(onClose);
     return () => {
       const i = open.lastIndexOf(onClose);
       if (i >= 0) open.splice(i, 1);
     };
-  }, [onClose]);
+  }, [onClose, active]);
+}
+
+/** A bottom sheet over the screen. Tapping outside or Android back closes it. */
+export function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+  useBackClose(onClose);
 
   return (
     <div className="fixed inset-0 z-40 flex items-end bg-ink/30 fade-in" onClick={onClose}>

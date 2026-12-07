@@ -3,13 +3,20 @@ package io.github.dom1911k.japanquest.guard
 import android.Manifest
 import android.app.AppOpsManager
 import android.app.admin.DevicePolicyManager
+import android.app.Activity
+import android.content.ClipData
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Process
+import android.provider.MediaStore
 import android.provider.Settings
+import io.github.dom1911k.japanquest.album.PhotoStore
+import io.github.dom1911k.japanquest.album.TripBook
+import io.github.dom1911k.japanquest.album.TripBookActivity
+import java.io.File
 import androidx.core.app.NotificationManagerCompat
 import com.getcapacitor.JSArray
 import com.getcapacitor.JSObject
@@ -344,6 +351,96 @@ class GuardPlugin : Plugin() {
             val (text, photos) = DataTransfer.read(ctx, uri)
             JSObject().put("text", text).put("photos", photos)
         }
+    }
+
+    // ---- Photos (camera and gallery) ----
+
+    private var cameraFile: File? = null
+
+    private fun savedJson(s: PhotoStore.Saved) = JSObject().put("path", s.path).put("takenAt", s.takenAt).put("gallery", s.gallery)
+
+    /** Opens the camera; the shot goes full size to Pictures/Japan Quest and small into the app. */
+    @PluginMethod
+    fun takePhoto(call: PluginCall) {
+        val f = PhotoStore.newCameraFile(ctx)
+        cameraFile = f
+        val uri = PhotoStore.uriFor(ctx, f)
+        val intent = Intent(MediaStore.ACTION_IMAGE_CAPTURE)
+            .putExtra(MediaStore.EXTRA_OUTPUT, uri)
+            .addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        intent.clipData = ClipData.newRawUri("photo", uri)
+        try {
+            startActivityForResult(call, intent, "photoTaken")
+        } catch (e: Exception) {
+            call.reject("No camera app found")
+        }
+    }
+
+    @ActivityCallback
+    private fun photoTaken(call: PluginCall?, result: ActivityResult) {
+        if (call == null) return
+        val f = cameraFile
+        cameraFile = null
+        if (result.resultCode != Activity.RESULT_OK || f == null || !f.exists() || f.length() == 0L) {
+            f?.delete()
+            return call.resolve(JSObject().put("cancelled", true))
+        }
+        background(call) { savedJson(PhotoStore.saveCapture(ctx, f)) }
+    }
+
+    /** The system photo picker, up to `max` photos. App copies only (they're already in the gallery). */
+    @PluginMethod
+    fun pickPhotos(call: PluginCall) {
+        val max = (call.getInt("max") ?: 6).coerceAtLeast(1)
+        val intent = if (Build.VERSION.SDK_INT >= 33) {
+            Intent(MediaStore.ACTION_PICK_IMAGES).apply {
+                if (max > 1) putExtra(MediaStore.EXTRA_PICK_IMAGES_MAX, minOf(max, MediaStore.getPickImagesMaxLimit()))
+            }
+        } else {
+            Intent(Intent.ACTION_GET_CONTENT).setType("image/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE, max > 1)
+        }
+        startActivityForResult(call, intent, "photosPicked")
+    }
+
+    @ActivityCallback
+    private fun photosPicked(call: PluginCall?, result: ActivityResult) {
+        if (call == null) return
+        val data = result.data
+        if (result.resultCode != Activity.RESULT_OK || data == null) return call.resolve(JSObject().put("photos", JSONArray()))
+        val uris = data.clipData?.let { c -> (0 until c.itemCount).map { c.getItemAt(it).uri } } ?: listOfNotNull(data.data)
+        val max = (call.getInt("max") ?: 6).coerceAtLeast(1)
+        background(call) {
+            val out = JSONArray()
+            var failed = 0
+            for (u in uris.take(max)) {
+                try {
+                    out.put(savedJson(PhotoStore.savePicked(ctx, u)))
+                } catch (_: Exception) {
+                    failed++
+                }
+            }
+            JSObject().put("photos", out).put("failed", failed)
+        }
+    }
+
+    /** Writes the trip book (HTML + the app copies of its photos) and shows it. */
+    @PluginMethod
+    fun openTripBook(call: PluginCall) {
+        val html = call.getString("html") ?: return call.reject("No book")
+        val images = call.getArray("images")?.toList<String>() ?: emptyList()
+        val title = call.getString("title") ?: "Trip book"
+        Thread {
+            try {
+                TripBook.write(ctx, html, images)
+                ctx.startActivity(
+                    Intent(ctx, TripBookActivity::class.java).putExtra(TripBookActivity.EXTRA_TITLE, title)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                )
+                call.resolve()
+            } catch (e: Exception) {
+                call.reject(e.message ?: e.javaClass.simpleName)
+            }
+        }.start()
     }
 
     // ---- Guard log ----

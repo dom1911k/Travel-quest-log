@@ -1,14 +1,31 @@
 import { useState } from 'react';
-import { FileDown, FileUp, Images } from 'lucide-react';
+import { BookOpenText, FileDown, FileUp, Images } from 'lucide-react';
 import type { Nav } from '../App';
 import { Button, Card, Screen } from '../components/ui';
 import { exportWeb, importWeb } from '../lib/db';
 import { backupName, parseBackup, type Backup } from '../lib/backup';
 import { Guard, isNative } from '../lib/guard';
+import { bookFonts, bookHtml } from '../lib/tripbook';
+import { useAlbum } from '../lib/useAlbum';
 
 export function DataScreen({ nav }: { nav: Nav }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
+  const album = useAlbum();
+
+  const tripBook = async () => {
+    if (!album) return;
+    setBusy('Laying out the trip book…');
+    setMsg(null);
+    try {
+      const b = bookHtml(album, await bookFonts());
+      await Guard.openTripBook(b);
+    } catch (e) {
+      setMsg(`The trip book didn't open: ${e instanceof Error ? e.message : String(e)}`);
+    } finally {
+      setBusy(null);
+    }
+  };
 
   const doExport = async (zip: boolean) => {
     setBusy(zip ? 'Packing the photos…' : 'Exporting…');
@@ -74,6 +91,16 @@ export function DataScreen({ nav }: { nav: Nav }) {
           <Images size={18} /> Export with photos (zip)
         </Button>
         <p className="text-[14px] text-ink-soft">The JSON refers to photos by name; the zip carries them along.</p>
+      </Card>
+      <Card className="space-y-3">
+        <h3 className="text-[17px]">Trip book</h3>
+        <p className="text-[14px] text-ink-soft">
+          A quiet photo book: a cover, one chapter per stay with its days, photos, lines and notes, and the collections at the end. Save it
+          as a PDF, or share it as a zip (a web page with its images).
+        </p>
+        <Button kind="outline" className="w-full" disabled={!!busy || !album} onClick={() => void tripBook()}>
+          <BookOpenText size={18} /> Make the trip book
+        </Button>
       </Card>
       <Card className="space-y-3">
         <h3 className="text-[17px]">Import</h3>

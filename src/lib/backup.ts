@@ -11,6 +11,8 @@ export interface Backup {
     days: unknown[];
     omiyage: unknown[];
     meta: { key: string; value: unknown }[];
+    /** Since round 2; older exports have none. */
+    moments?: unknown[];
   };
   native?: NativeExport;
 }

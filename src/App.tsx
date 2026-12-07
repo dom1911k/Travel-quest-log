@@ -1,12 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
 import { App as CapApp } from '@capacitor/app';
-import { BookOpen, Compass, Gift, Settings as SettingsIcon, Sun } from 'lucide-react';
+import { Compass, Gift, Images, Settings as SettingsIcon, Sun } from 'lucide-react';
 import { TodayScreen } from './screens/TodayScreen';
 import { SettingsScreen } from './screens/SettingsScreen';
 import { SetupScreen } from './screens/SetupScreen';
 import { DiagnosticsScreen } from './screens/DiagnosticsScreen';
 
-import { LogScreen } from './screens/LogScreen';
+import { AlbumScreen } from './screens/AlbumScreen';
+import { CollectionScreen, CollectionsScreen } from './screens/CollectionScreen';
+import { Toasts } from './components/Toast';
+import { PhotoViewerHost } from './components/PhotoViewer';
 import { ReviewScreen } from './screens/ReviewScreen';
 import { OmiyageScreen } from './screens/OmiyageScreen';
 import { DataScreen } from './screens/DataScreen';
@@ -24,7 +27,7 @@ import { GiveMeADayScreen } from './screens/GiveMeADayScreen';
 import { CityScreen } from './screens/CityScreen';
 import { closeTopSheet } from './components/Sheet';
 
-export type Tab = 'today' | 'quests' | 'log' | 'omiyage' | 'settings';
+export type Tab = 'today' | 'quests' | 'album' | 'omiyage' | 'settings';
 export type Page =
   | 'setup'
   | 'diagnostics'
@@ -39,7 +42,9 @@ export type Page =
   | 'review'
   | 'data'
   | 'protection'
-  | 'sites';
+  | 'sites'
+  | 'collection'
+  | 'collections';
 
 type Params = Record<string, string>;
 interface Entry {
@@ -56,7 +61,7 @@ export interface Nav {
 const TABS: { id: Tab; label: string; Icon: typeof Sun }[] = [
   { id: 'today', label: 'Today', Icon: Sun },
   { id: 'quests', label: 'Quests', Icon: Compass },
-  { id: 'log', label: 'Log', Icon: BookOpen },
+  { id: 'album', label: 'Album', Icon: Images },
   { id: 'omiyage', label: 'Omiyage', Icon: Gift },
   { id: 'settings', label: 'Settings', Icon: SettingsIcon },
 ];
@@ -134,15 +139,19 @@ export function App() {
   else if (page === 'data') content = <DataScreen nav={nav} />;
   else if (page === 'protection') content = <ProtectionScreen nav={nav} />;
   else if (page === 'sites') content = <AllowedSitesScreen nav={nav} />;
+  else if (page === 'collection') content = <CollectionScreen nav={nav} id={params.id} />;
+  else if (page === 'collections') content = <CollectionsScreen nav={nav} />;
   else if (tab === 'today') content = <TodayScreen nav={nav} />;
   else if (tab === 'settings') content = <SettingsScreen nav={nav} />;
   else if (tab === 'quests') content = <QuestsScreen nav={nav} />;
-  else if (tab === 'log') content = <LogScreen nav={nav} />;
+  else if (tab === 'album') content = <AlbumScreen nav={nav} />;
   else content = <OmiyageScreen nav={nav} />;
 
   return (
     <div className="min-h-full">
       <main key={`${tab}/${stack.length}/${page ?? ''}/${params.id ?? ''}`}>{content}</main>
+      <Toasts />
+      <PhotoViewerHost />
       <nav className="pb-safe fixed inset-x-0 bottom-0 border-t border-line bg-paper/95 backdrop-blur">
         <div className="mx-auto flex max-w-xl">
           {TABS.map(({ id, label, Icon }) => {

@@ -226,6 +226,9 @@ interface GuardPlugin {
   releaseGuard(): Promise<RulesState>;
   armGuard(): Promise<RulesState>;
   setInstead(o: { instead: InsteadItem[] }): Promise<RulesState>;
+  takePhoto(): Promise<{ cancelled?: boolean; path?: string; takenAt?: number; gallery?: boolean }>;
+  pickPhotos(o: { max: number }): Promise<{ photos: { path: string; takenAt: number }[]; failed?: number }>;
+  openTripBook(o: { html: string; images: string[]; title: string }): Promise<void>;
   getReminder(): Promise<ReminderSettings>;
   setReminder(o: { on?: boolean; minute?: number }): Promise<ReminderSettings>;
   setReminderState(o: ReminderState): Promise<void>;
@@ -295,6 +298,16 @@ const webStub: GuardPlugin = {
   async setInstead({ instead }) {
     stub.instead = instead;
     return stubRules();
+  },
+  async takePhoto() {
+    return { cancelled: true }; // the browser path in photos.ts handles it
+  },
+  async pickPhotos() {
+    return { photos: [] };
+  },
+  async openTripBook({ html }) {
+    const w = window.open('', '_blank');
+    w?.document.write(html);
   },
   async getReminder() {
     return { ...stub.reminder };
