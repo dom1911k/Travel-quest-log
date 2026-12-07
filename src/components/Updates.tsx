@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { App as CapApp } from '@capacitor/app';
 import { Download } from 'lucide-react';
 import { Button, Card } from './ui';
 import { autoCheck, checkForUpdate, currentVersion, installUpdate, skipVersion, updatesSupported, type UpdateInfo } from '../lib/update';
@@ -91,12 +92,17 @@ export function UpdateCard() {
   );
 }
 
-/** Quiet card on Today when the once-a-day check finds a new version. */
+/** Quiet card on Today when the automatic check finds a new version (on open and on return). */
 export function UpdateNotice() {
   const [update, setUpdate] = useState<UpdateInfo | null>(null);
 
   useEffect(() => {
-    void autoCheck().then(setUpdate);
+    const check = () => void autoCheck().then((u) => u && setUpdate(u));
+    check();
+    const sub = CapApp.addListener('resume', check);
+    return () => {
+      void sub.then((s) => s.remove());
+    };
   }, []);
 
   if (!update) return null;

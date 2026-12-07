@@ -6,7 +6,10 @@ import { Capacitor, registerPlugin, type PluginListenerHandle } from '@capacitor
 export const REPO = 'dom1911k/Travel-quest-log';
 const LAST_CHECK = 'jq.updateLastCheck';
 const SKIPPED = 'jq.updateSkipped';
-const DAY = 24 * 60 * 60 * 1000;
+// While the app is still being built, look for a new version every time it is opened or comes
+// back to the front. One minute apart at most keeps well inside GitHub's 60 requests an hour.
+// For the final version, set this back to a day (24 * 60 * 60 * 1000).
+const CHECK_EVERY = 60 * 1000;
 
 interface UpdaterPlugin {
   canInstall(): Promise<{ allowed: boolean }>;
@@ -73,11 +76,11 @@ export async function checkForUpdate(): Promise<UpdateInfo | null> {
   return updateFromRelease(await res.json(), await currentVersion());
 }
 
-/** Automatic check, at most once a day, skipping a version you dismissed. Never throws. */
+/** Automatic check (see CHECK_EVERY), skipping a version you dismissed. Never throws. */
 export async function autoCheck(): Promise<UpdateInfo | null> {
   if (!updatesSupported()) return null;
   const last = Number(localStorage.getItem(LAST_CHECK) ?? 0);
-  if (Date.now() - last < DAY) return null;
+  if (Date.now() - last < CHECK_EVERY) return null;
   try {
     const u = await checkForUpdate();
     if (u && u.version === localStorage.getItem(SKIPPED)) return null;

@@ -64,7 +64,8 @@ Keep the keystore and password in your password manager. Never commit the keysto
 You only download the APK by hand once. After that, updates come from inside the app, with no
 browser needed (browsers will be blocked):
 
-- Once a day, when online, **Today** shows a quiet card if a newer release exists → **Update**.
+- Whenever the app is opened or brought back (at most once a minute while it's in development;
+  once a day for the final version), **Today** shows a quiet card if a newer release exists → **Update**.
 - Any time: **Settings → App updates → Check**.
 
 The first time, Android asks you to allow Japan Quest to install apps (“Allow from this source”).
