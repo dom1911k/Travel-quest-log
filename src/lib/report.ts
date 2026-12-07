@@ -21,7 +21,7 @@ export function buildReport(d: Diagnostics, status: GuardStatus | null): string 
   out('== SUMMARY (minutes per signal) ==');
   for (const [pkg, s] of Object.entries(d.summary)) {
     out(`${s.label} (${pkg})`);
-    out(`  foreground ${minutes(s.foregroundMs)} | fg-service ${minutes(s.fgServiceMs)} | media PLAYING ${minutes(s.mediaPlayingMs)} | ongoing notif ${minutes(s.ongoingNotifMs)}`);
+    out(`  foreground ${minutes(s.foregroundMs)} | fg-service ${minutes(s.fgServiceMs)} | media PLAYING ${minutes(s.mediaPlayingMs)} | notification ${minutes(s.ongoingNotifMs)}`);
     out(`  any signal ${minutes(s.anyMs)} | fg-service or media ${minutes(s.fgServiceNoUiMs)}`);
   }
   out();
@@ -51,8 +51,15 @@ export function buildReport(d: Diagnostics, status: GuardStatus | null): string 
   }
   out();
 
+  out('== AUDIO PLAYING (all apps; Android does not say which) ==');
+  for (const r of d.audio ?? []) out(`${clock(r.t)}  usages=[${r.usages.map(usageName).join(', ')}] music=${r.music}`);
+  out();
+
   out('== WINDOWS (last 300; texts only for Settings) ==');
   for (const r of d.windows) out(`${clock(r.t)}  ${r.pkg} ${shortClass(r.pkg, r.cls)}${r.texts?.length ? `  [${r.texts.join(' | ')}]` : ''}`);
 
   return lines.join('\n');
 }
+
+const USAGES: Record<number, string> = { 1: 'media', 2: 'call', 4: 'alarm', 5: 'notification', 12: 'navigation', 13: 'sonification', 14: 'game', 16: 'assistant' };
+export const usageName = (u: number) => USAGES[u] ?? String(u);

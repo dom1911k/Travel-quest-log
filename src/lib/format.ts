@@ -26,3 +26,22 @@ export function minutes(ms: number): string {
 export function shortClass(pkg: string, cls: string): string {
   return cls.startsWith(pkg) ? cls.slice(pkg.length) : cls;
 }
+
+/** Countdown "4:05" / "1:02:03". */
+export function countdown(ms: number): string {
+  const s = Math.max(0, Math.ceil(ms / 1000));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const sec = pad(s % 60);
+  return h ? `${h}:${pad(m)}:${sec}` : `${m}:${sec}`;
+}
+
+/** Minutes after midnight → "18:00", and back. */
+export const hhmm = (min: number) => `${pad(Math.floor(min / 60))}:${pad(min % 60)}`;
+export function parseHhmm(s: string): number | null {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(s.trim());
+  if (!m) return null;
+  const h = Number(m[1]);
+  const mm = Number(m[2]);
+  return h < 24 && mm < 60 ? h * 60 + mm : null;
+}

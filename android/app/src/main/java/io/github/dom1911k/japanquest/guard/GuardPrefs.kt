@@ -2,14 +2,18 @@ package io.github.dom1911k.japanquest.guard
 
 import android.content.Context
 import android.content.SharedPreferences
+import org.json.JSONArray
+import org.json.JSONObject
 
 /**
  * Native guard state. Lives in SharedPreferences (not the WebView's IndexedDB) because the
- * accessibility service and the notification listener must work while the WebView is not running.
+ * accessibility service and the block screen must work while the WebView is not running.
  */
 class GuardPrefs(ctx: Context) {
     private val app = ctx.applicationContext
     private val prefs: SharedPreferences = app.getSharedPreferences("guard", Context.MODE_PRIVATE)
+
+    // ---- Meditation apps ----
 
     /** Packages whose activity counts as a sit. Defaults: Insight Timer / AudioDharma if installed. */
     var meditationPackages: Set<String>
@@ -18,8 +22,100 @@ class GuardPrefs(ctx: Context) {
 
     val meditationIsDefault: Boolean get() = !prefs.contains(KEY_MED)
 
+    // ---- Blocklist ----
+
+    /** Blocked packages. Resolved from the installed apps on first use (see [Blocklist.defaults]). */
+    var blocked: Set<String>
+        get() {
+            prefs.getStringSet(KEY_BLOCKED, null)?.let { return it.toSet() }
+            val d = Blocklist.defaults(app)
+            prefs.edit()
+                .putStringSet(KEY_BLOCKED, d)
+                .putStringSet(KEY_KNOWN_BROWSERS, Apps.browsers(app))
+                .apply()
+            return d
+        }
+        set(v) = prefs.edit().putStringSet(KEY_BLOCKED, v.toSet()).apply()
+
+    /** Browsers already seen, so one you removed from the blocklist is not added back. */
+    var knownBrowsers: Set<String>
+        get() = prefs.getStringSet(KEY_KNOWN_BROWSERS, null)?.toSet() ?: emptySet()
+        set(v) = prefs.edit().putStringSet(KEY_KNOWN_BROWSERS, v.toSet()).apply()
+
+    // ---- Settings ----
+
+    /** Evening window start, minutes after midnight. */
+    var eveningStartMin: Int
+        get() = prefs.getInt("evening_start_min", 18 * 60)
+        set(v) = prefs.edit().putInt("evening_start_min", v.coerceIn(0, 24 * 60 - 1)).apply()
+
+    var windowMinutes: Int
+        get() = prefs.getInt("window_minutes", 15)
+        set(v) = prefs.edit().putInt("window_minutes", v.coerceIn(1, 120)).apply()
+
+    var sitThresholdMin: Int
+        get() = prefs.getInt("sit_threshold_min", 15)
+        set(v) = prefs.edit().putInt("sit_threshold_min", v.coerceIn(1, 120)).apply()
+
+    var instead: List<String>
+        get() = prefs.getString("instead", null)?.let { s ->
+            try {
+                val a = JSONArray(s)
+                (0 until a.length()).map { a.getString(it) }
+            } catch (_: Exception) {
+                null
+            }
+        } ?: DEFAULT_INSTEAD
+        set(v) = prefs.edit().putString("instead", JSONArray(v.map { it.trim() }.filter { it.isNotEmpty() }).toString()).apply()
+
+    // ---- Unlock state ----
+
+    var windowDay: String?
+        get() = prefs.getString("window_day", null)
+        set(v) = prefs.edit().putString("window_day", v).apply()
+
+    var windowStartedAt: Long
+        get() = prefs.getLong("window_started_at", 0L)
+        set(v) = prefs.edit().putLong("window_started_at", v).apply()
+
+    /** package -> unlocked until (epoch ms), from emergency passes. */
+    var passUnlocks: Map<String, Long>
+        get() = try {
+            val o = JSONObject(prefs.getString("pass_unlocks", "{}") ?: "{}")
+            o.keys().asSequence().associateWith { o.getLong(it) }
+        } catch (_: Exception) {
+            emptyMap()
+        }
+        set(v) {
+            val now = System.currentTimeMillis()
+            val o = JSONObject()
+            v.filter { it.value > now }.forEach { (k, t) -> o.put(k, t) }
+            prefs.edit().putString("pass_unlocks", o.toString()).apply()
+        }
+
+    // ---- In-app sit timer ----
+
+    var timerStartedAt: Long
+        get() = prefs.getLong("timer_started_at", 0L)
+        set(v) = prefs.edit().putLong("timer_started_at", v).apply()
+
+    var timerDurationMs: Long
+        get() = prefs.getLong("timer_duration_ms", 0L)
+        set(v) = prefs.edit().putLong("timer_duration_ms", v).apply()
+
     companion object {
         private const val KEY_MED = "meditation_packages"
+        private const val KEY_BLOCKED = "blocked_packages"
+        private const val KEY_KNOWN_BROWSERS = "known_browsers"
+        val DEFAULT_INSTEAD = listOf(
+            "Read on the e-reader",
+            "An audiobook",
+            "Write 1 journal page",
+            "Walk to the konbini",
+            "Today's quest",
+            "A sento",
+        )
+
         @Volatile private var defaults: Set<String>? = null
         @Volatile private var defaultsAt = 0L
 

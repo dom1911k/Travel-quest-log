@@ -12,9 +12,9 @@ Quest data and the itinerary live in [`seed-quests.json`](seed-quests.json).
 
 | Milestone | What | State |
 |---|---|---|
-| 0 | Skeleton, CI, GuardPlugin, permission onboarding, **diagnostic screen** | ✅ this build |
-| 1 | Blocklist, block screen, sit verification, evening window, emergency pass | next, after measuring |
-| 2 | Today screen, seed import, Give me a day, quest list | |
+| 0 | Skeleton, CI, GuardPlugin, permission onboarding, **diagnostic screen** | ✅ |
+| 1 | Blocklist, block screen, sit verification, evening window, emergency pass, guard log | ✅ this build |
+| 2 | Today screen, seed import, Give me a day, quest list | next |
 | 3 | jpdb WebView, escape protection, strict profile, souvenirs, log, review, export | |
 
 ---
@@ -74,23 +74,36 @@ Never uninstall to update: that deletes the data.
 
 ---
 
-## Testing milestone 0 on the Pixel
+## How the guard works (milestone 1)
 
-1. Install the APK and open **Japan Quest** → **Set up the guard**.
-2. Turn on, one by one: **Usage access**, **Notification access**, **Accessibility**, **Device admin**
-   (overlay is optional). If Android says **“Restricted setting”**: open **App info** (button at the
-   bottom of the setup screen) → **⋮** → **Allow restricted settings**, then try again.
-3. **Settings → Meditation apps:** check that Insight Timer and AudioDharma are ticked.
-4. Do a real Insight Timer sit the way you normally do (screen locked). Later, play an AudioDharma talk.
-5. Open **Diagnostics**. Each meditation app shows minutes per signal: foreground, foreground
-   service, media playing, ongoing notification. The raw events are below.
-6. Tap **Share report** and paste it back to Claude so the sit detection can be tuned to what your
-   phone actually reports.
+- **Blocked apps** (Settings → Blocked apps): preselected on first start from what is installed:
+  Chrome and every other browser, YouTube, Netflix, eBay, Kleinanzeigen, willhaben, Vinted, Taobao,
+  Xianyu/Goofish, Reddit. A browser installed later is added on its own.
+- **The day** starts at 04:00 in the phone's current timezone, so landing in Tokyo just works.
+- **Today's sit** counts once any of these is true:
+  - your meditation apps were active for 15 minutes in total today (Insight Timer: its foreground
+    service and media session, so a locked screen is fine; AudioDharma: only while it is on screen,
+    for now);
+  - the in-app timer (15/20/30 min, bell at start and end) ran to the end;
+  - you logged a sit without the phone, with where you sat.
+- **The evening window:** after the sit and after 18:00, *Start my 15 minutes* (Today, or the block
+  screen) opens every blocked app for 15 minutes. Once a day.
+- **Emergency pass:** on the block screen, *I actually need it now* → say what for (12+ characters)
+  → wait 1 min, then 3 min, then 10 min for each further pass that day (never under 5 min after
+  20:00) → that app opens for 5 minutes. Leaving the block screen while waiting cancels it.
+- **Guard log** (Settings → Guard log): every sit, window and pass, with the reasons.
+- Fails open: if Accessibility is off, nothing is blocked. Escape protection (24-hour delays for
+  loosening the rules, the Settings bounce) comes in milestone 3; until then changes apply at once.
 
-Also worth checking: **reboot the phone**, then look at *Diagnostics → Service lifecycle* for a new
-`accessibility_connected` and `notification_listener_connected` line (they should restart by themselves).
-Opening the guard's own Settings pages (App info, accessibility toggle, device admin) logs their
-window text under *Windows in front*, which milestone 3's Settings bounce will match on.
+## Testing on the Pixel
+
+1. Install, open **Japan Quest** → **Set up the guard** → turn on **Usage access**, **Notification
+   access**, **Accessibility**, **Device admin**. If Android says **“Restricted setting”**: **App
+   info** (bottom of the setup screen) → **⋮** → **Allow restricted settings**, then try again.
+2. Open YouTube: the block screen appears. Try the emergency pass with the 60-second wait.
+3. Do a sit (Insight Timer or the in-app timer). **Today** shows it as done.
+4. After 18:00: **Start my 15 minutes**, and check the apps close again when it ends.
+5. **Settings → Diagnostics** still has the raw signals; **Share report** pastes them into a chat.
 
 ---
 
@@ -121,7 +134,14 @@ through `GuardPlugin` (`android/app/src/main/java/io/github/dom1911k/japanquest/
 
 Native pieces:
 
-- `GuardAccessibilityService`: watches the window in front (M0: logs it; M1: blocks).
-- `GuardNotificationListener`: media sessions (`getActiveSessions`) and meditation-app notifications.
+- `GuardAccessibilityService`: watches the window in front and opens `BlockActivity` over a
+  blocked app that isn't unlocked; goes home if the block screen can't be shown.
+- `BlockActivity`: the block screen, built in code (works without the WebView), in its own task.
+- `TimerService`: the in-app sit timer (foreground service, bell, wake lock).
+- `GuardNotificationListener`: media sessions (`getActiveSessions`), meditation-app notifications
+  and anonymous audio playback (for apps without a media session).
 - `GuardAdminReceiver`: device admin with no policies, only to stop casual uninstalls.
-- `DayClock`, `Intervals`: pure logic (04:00 reset in the current timezone, signal intervals), unit-tested.
+- `GuardPrefs` (settings and unlock state), `GuardLog` (sits, windows, passes), `GuardState`
+  (today's sit and window), `Signals` (reads usage events and the logs).
+- Pure logic, unit-tested: `DayClock` (04:00 reset), `Intervals`, `SitDetector`, `GuardRules`
+  (waits, window states, unlocks).

@@ -1,5 +1,6 @@
 package io.github.dom1911k.japanquest.guard
 
+import android.Manifest
 import android.app.AppOpsManager
 import android.app.admin.DevicePolicyManager
 import android.content.ComponentName
@@ -14,14 +15,21 @@ import com.getcapacitor.JSArray
 import com.getcapacitor.JSObject
 import com.getcapacitor.Plugin
 import com.getcapacitor.PluginCall
+import com.getcapacitor.PermissionState
 import com.getcapacitor.PluginMethod
 import com.getcapacitor.annotation.CapacitorPlugin
+import com.getcapacitor.annotation.Permission
+import com.getcapacitor.annotation.PermissionCallback
+import org.json.JSONArray
 
 /**
  * The web UI's door to the native guard. All guard state lives natively; the web layer only
  * reads and writes it through these methods.
  */
-@CapacitorPlugin(name = "Guard")
+@CapacitorPlugin(
+    name = "Guard",
+    permissions = [Permission(alias = "notifications", strings = [Manifest.permission.POST_NOTIFICATIONS])],
+)
 class GuardPlugin : Plugin() {
 
     private val ctx: Context get() = context
@@ -131,6 +139,163 @@ class GuardPlugin : Plugin() {
         val list = call.getArray("packages")?.toList<String>() ?: return call.reject("packages missing")
         GuardPrefs(ctx).meditationPackages = list.toSet()
         call.resolve()
+    }
+
+    // ---- Guard state ----
+
+    @PluginMethod
+    fun getState(call: PluginCall) = background(call) { stateJson() }
+
+    @PluginMethod
+    fun startWindow(call: PluginCall) = background(call) {
+        GuardState.startWindow(ctx)
+        stateJson()
+    }
+
+    @PluginMethod
+    fun confirmSit(call: PluginCall) = background(call) {
+        val ok = GuardState.confirmManualSit(ctx, call.getString("where") ?: "")
+        stateJson().put("ok", ok)
+    }
+
+    private fun stateJson(): JSObject {
+        val s = GuardState.snapshot(ctx)
+        val p = GuardPrefs(ctx)
+        return JSObject()
+            .put("now", s.now)
+            .put("day", s.day)
+            .put(
+                "sit",
+                JSObject()
+                    .put("sat", s.sit.sat)
+                    .put("method", s.sit.method)
+                    .put("detail", s.sit.detail)
+                    .put("autoMs", s.sit.autoMs)
+                    .put("thresholdMs", s.sit.thresholdMs),
+            )
+            .put(
+                "window",
+                JSObject()
+                    .put("state", s.window.state.name)
+                    .put("endsAt", s.window.endsAt)
+                    .put("opensAt", s.window.opensAt)
+                    .put("minutes", p.windowMinutes),
+            )
+            .put("passesToday", s.passesToday)
+            .put("nextWaitMs", s.nextWaitMs)
+            .put("timer", timerJson())
+            .put("guardOn", accessibilityEnabled(ctx))
+    }
+
+    // ---- Sit timer ----
+
+    @PluginMethod
+    fun startTimer(call: PluginCall) {
+        if (Build.VERSION.SDK_INT >= 33 && getPermissionState("notifications") != PermissionState.GRANTED) {
+            requestPermissionForAlias("notifications", call, "timerPermissionResult")
+            return
+        }
+        startTimerNow(call)
+    }
+
+    // The timer runs either way; without the permission its notification just stays hidden.
+    @PermissionCallback
+    private fun timerPermissionResult(call: PluginCall) = startTimerNow(call)
+
+    private fun startTimerNow(call: PluginCall) {
+        try {
+            TimerService.start(ctx, call.getInt("minutes", 15) ?: 15)
+            call.resolve(timerJson())
+        } catch (e: Exception) {
+            call.reject("Could not start the timer: ${e.message}")
+        }
+    }
+
+    @PluginMethod
+    fun stopTimer(call: PluginCall) {
+        TimerService.stop(ctx)
+        call.resolve()
+    }
+
+    private fun timerJson(): JSObject {
+        val p = GuardPrefs(ctx)
+        val running = p.timerStartedAt != 0L
+        return JSObject()
+            .put("running", running)
+            .put("endsAt", if (running) p.timerStartedAt + p.timerDurationMs else 0L)
+            .put("minutes", p.timerDurationMs / 60_000)
+    }
+
+    // ---- Blocklist and settings ----
+
+    @PluginMethod
+    fun getBlocklist(call: PluginCall) = background(call) {
+        JSObject().put("packages", JSArray(GuardPrefs(ctx).blocked.sorted()))
+    }
+
+    @PluginMethod
+    fun setBlocklist(call: PluginCall) {
+        val list = call.getArray("packages")?.toList<String>() ?: return call.reject("packages missing")
+        GuardPrefs(ctx).blocked = list.toSet()
+        GuardAccessibilityService.recheck()
+        call.resolve()
+    }
+
+    @PluginMethod
+    fun getGuardSettings(call: PluginCall) {
+        val p = GuardPrefs(ctx)
+        call.resolve(
+            JSObject()
+                .put("eveningStartMin", p.eveningStartMin)
+                .put("windowMinutes", p.windowMinutes)
+                .put("sitThresholdMin", p.sitThresholdMin)
+                .put("instead", JSArray(p.instead)),
+        )
+    }
+
+    @PluginMethod
+    fun setGuardSettings(call: PluginCall) {
+        val p = GuardPrefs(ctx)
+        call.getInt("eveningStartMin")?.let { p.eveningStartMin = it }
+        call.getInt("sitThresholdMin")?.let { p.sitThresholdMin = it }
+        call.getArray("instead")?.toList<String>()?.let { p.instead = it }
+        GuardAccessibilityService.recheck()
+        getGuardSettings(call)
+    }
+
+    // ---- Guard log ----
+
+    @PluginMethod
+    fun getLog(call: PluginCall) = background(call) {
+        JSObject().put("entries", JSONArray(GuardLog.all(ctx).reversed()))
+    }
+
+    // ---- Navigation from the block screen and notifications ----
+
+    /** The page the app was opened for (block screen, timer notification), once. */
+    @PluginMethod
+    fun takeLaunchPage(call: PluginCall) {
+        val i = activity?.intent
+        val page = i?.getStringExtra(BlockActivity.EXTRA_PAGE)
+        i?.removeExtra(BlockActivity.EXTRA_PAGE)
+        call.resolve(JSObject().put("page", page))
+    }
+
+    override fun handleOnNewIntent(intent: Intent) {
+        super.handleOnNewIntent(intent)
+        val page = intent.getStringExtra(BlockActivity.EXTRA_PAGE) ?: return
+        intent.removeExtra(BlockActivity.EXTRA_PAGE)
+        notifyListeners("navigate", JSObject().put("page", page))
+    }
+
+    private fun background(call: PluginCall, work: () -> JSObject) {
+        Thread {
+            try {
+                call.resolve(work())
+            } catch (e: Exception) {
+                call.reject(e.message ?: e.javaClass.simpleName)
+            }
+        }.start()
     }
 
     // ---- Diagnostics (milestone 0) ----

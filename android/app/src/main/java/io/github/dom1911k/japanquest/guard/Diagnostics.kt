@@ -1,7 +1,5 @@
 package io.github.dom1911k.japanquest.guard
 
-import android.app.usage.UsageEvents
-import android.app.usage.UsageStatsManager
 import android.content.Context
 import com.getcapacitor.JSArray
 import com.getcapacitor.JSObject
@@ -9,12 +7,11 @@ import org.json.JSONObject
 import java.time.ZoneId
 
 /**
- * Milestone 0's measuring tool: everything the phone tells us about the meditation apps since the
- * 04:00 reset (or a custom start), raw, plus per-source minute totals.
+ * Milestone 0's measuring tool, kept for tuning: everything the phone tells us about the
+ * meditation apps since the 04:00 reset (or a custom start), raw, plus per-signal totals that
+ * use the same detector as the guard.
  */
 object Diagnostics {
-
-    private val SYSTEM_TYPES = setOf(15, 16, 17, 18, 26, 27)
 
     fun eventName(type: Int): String = when (type) {
         1 -> "ACTIVITY_RESUMED"
@@ -37,68 +34,23 @@ object Diagnostics {
         else -> "TYPE_$type"
     }
 
-    data class UsageRow(val t: Long, val pkg: String, val cls: String, val type: Int)
-
-    fun usageEvents(ctx: Context, from: Long, to: Long, pkgs: Set<String>): List<UsageRow> {
-        val usm = ctx.getSystemService(UsageStatsManager::class.java) ?: return emptyList()
-        val rows = ArrayList<UsageRow>()
-        val events = usm.queryEvents(from, to) ?: return rows
-        val e = UsageEvents.Event()
-        while (events.hasNextEvent()) {
-            events.getNextEvent(e)
-            val pkg = e.packageName ?: ""
-            if (pkg in pkgs || e.eventType in SYSTEM_TYPES) {
-                rows += UsageRow(e.timeStamp, pkg, e.className ?: "", e.eventType)
-            }
-        }
-        return rows
-    }
-
     fun build(ctx: Context, fromOverride: Long?): JSObject {
         val now = System.currentTimeMillis()
         val zone = ZoneId.systemDefault()
         val dayStart = DayClock.dayStart(now, zone)
         val from = fromOverride ?: dayStart
-        val prefs = GuardPrefs(ctx)
-        val med = prefs.meditationPackages
+        val med = GuardPrefs(ctx).meditationPackages
 
-        val usage = try {
-            usageEvents(ctx, from, now, med)
-        } catch (_: Exception) {
-            emptyList()
-        }
-        val media = DiagLog.read(ctx, DiagLog.MEDIA, from)
-        val notif = DiagLog.read(ctx, DiagLog.NOTIF, from)
-        val window = DiagLog.read(ctx, DiagLog.WINDOW, from)
-        val service = DiagLog.read(ctx, DiagLog.SERVICE, from - 7 * 86_400_000L)
+        val usage = Signals.usage(ctx, from, now, med, withSystem = true)
+        val media = Signals.media(ctx, from)
+        val notif = Signals.notif(ctx, from)
 
         val summary = JSObject()
         for (pkg in med) {
-            val fg = Intervals.fromToggles(
-                usage.filter { it.pkg == pkg && it.type in setOf(1, 2, 23) }
-                    .map { Toggle(it.t, it.cls, it.type == 1) },
-                from, now, true,
-            )
-            val fgs = Intervals.fromToggles(
-                usage.filter { it.pkg == pkg && it.type in setOf(19, 20) }
-                    .map { Toggle(it.t, it.cls, it.type == 19) },
-                from, now, true,
-            )
-            val playing = Intervals.fromToggles(
-                media.filter { it.optBoolean("reset") || it.optString("pkg") == pkg }.map {
-                    if (it.optBoolean("reset")) Toggle(it.optLong("t"), Toggle.RESET, false)
-                    else Toggle(it.optLong("t"), it.optString("key"), it.optInt("state") == 3)
-                },
-                from, now, false,
-            )
-            val ongoing = Intervals.fromToggles(
-                notif.filter { it.optBoolean("reset") || it.optString("pkg") == pkg }.map {
-                    if (it.optBoolean("reset")) Toggle(it.optLong("t"), Toggle.RESET, false)
-                    // An update that drops the ongoing flag (e.g. "session complete") ends the span too.
-                    else Toggle(it.optLong("t"), it.optString("key"), it.optString("what") != "removed" && it.optBoolean("ongoing"))
-                },
-                from, now, false,
-            )
+            val fg = SitDetector.foreground(usage, pkg, from, now)
+            val fgs = SitDetector.fgService(usage, pkg, from, now)
+            val playing = SitDetector.mediaPlaying(media, pkg, from, now)
+            val shown = SitDetector.notifShowing(notif, pkg, from, now)
             summary.put(
                 pkg,
                 JSObject()
@@ -106,8 +58,8 @@ object Diagnostics {
                     .put("foregroundMs", Intervals.total(fg))
                     .put("fgServiceMs", Intervals.total(fgs))
                     .put("mediaPlayingMs", Intervals.total(playing))
-                    .put("ongoingNotifMs", Intervals.total(ongoing))
-                    .put("anyMs", Intervals.total(fg + fgs + playing + ongoing))
+                    .put("ongoingNotifMs", Intervals.total(shown))
+                    .put("anyMs", Intervals.total(fg + fgs + playing + shown))
                     .put("fgServiceNoUiMs", Intervals.total(fgs + playing)),
             )
         }
@@ -115,7 +67,7 @@ object Diagnostics {
         val usageArr = JSArray()
         for (r in usage) {
             usageArr.put(
-                JSObject().put("t", r.t).put("pkg", r.pkg).put("cls", r.cls)
+                JSObject().put("t", r.t).put("pkg", r.pkg.ifEmpty { "android" }).put("cls", r.cls)
                     .put("type", r.type).put("name", eventName(r.type)),
             )
         }
@@ -129,10 +81,11 @@ object Diagnostics {
             .put("meditationPackages", JSArray(med.map { JSObject().put("pkg", it).put("label", Apps.label(ctx, it)) }))
             .put("summary", summary)
             .put("usage", usageArr)
-            .put("media", toArr(media))
-            .put("notifications", toArr(notif))
-            .put("windows", toArr(window.takeLast(300)))
-            .put("service", toArr(service.takeLast(100)))
+            .put("media", toArr(DiagLog.read(ctx, DiagLog.MEDIA, from)))
+            .put("notifications", toArr(DiagLog.read(ctx, DiagLog.NOTIF, from)))
+            .put("audio", toArr(DiagLog.read(ctx, DiagLog.AUDIO, from)))
+            .put("windows", toArr(DiagLog.read(ctx, DiagLog.WINDOW, from).takeLast(300)))
+            .put("service", toArr(DiagLog.read(ctx, DiagLog.SERVICE, from - 7 * 86_400_000L).takeLast(100)))
     }
 
     private fun toArr(list: List<JSONObject>): JSArray {

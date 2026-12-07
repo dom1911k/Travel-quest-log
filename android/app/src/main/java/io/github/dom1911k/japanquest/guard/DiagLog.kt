@@ -13,7 +13,8 @@ object DiagLog {
     const val NOTIF = "notif"
     const val WINDOW = "window"
     const val SERVICE = "service"
-    val ALL = listOf(MEDIA, NOTIF, WINDOW, SERVICE)
+    const val AUDIO = "audio"
+    val ALL = listOf(MEDIA, NOTIF, WINDOW, SERVICE, AUDIO)
 
     private const val MAX_BYTES = 400_000L
     private const val KEEP_LINES = 1500

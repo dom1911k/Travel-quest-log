@@ -2,6 +2,8 @@ package io.github.dom1911k.japanquest.guard
 
 import android.app.Notification
 import android.content.ComponentName
+import android.media.AudioManager
+import android.media.AudioPlaybackConfiguration
 import android.media.session.MediaController
 import android.media.session.MediaSession
 import android.media.session.MediaSessionManager
@@ -10,6 +12,7 @@ import android.os.Handler
 import android.os.Looper
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
+import org.json.JSONArray
 import org.json.JSONObject
 
 /**
@@ -23,6 +26,9 @@ class GuardNotificationListener : NotificationListenerService() {
     private val handler = Handler(Looper.getMainLooper())
     private var msm: MediaSessionManager? = null
     private val tracked = HashMap<MediaSession.Token, Tracked>()
+
+    private var audioCallback: AudioManager.AudioPlaybackCallback? = null
+    private var lastAudio = ""
 
     private class Tracked(val controller: MediaController, val callback: MediaController.Callback, var lastState: Int)
 
@@ -46,6 +52,20 @@ class GuardNotificationListener : NotificationListenerService() {
         } catch (e: Exception) {
             DiagLog.service(this, "media_sessions_error: ${e.message}")
         }
+        // Which kinds of audio are playing (Android doesn't say which app). Measures apps like
+        // AudioDharma that play without a media session or foreground service.
+        try {
+            val am = getSystemService(AudioManager::class.java)
+            val cb = object : AudioManager.AudioPlaybackCallback() {
+                override fun onPlaybackConfigChanged(configs: MutableList<AudioPlaybackConfiguration>?) = logAudio(configs)
+            }
+            am.registerAudioPlaybackCallback(cb, handler)
+            audioCallback = cb
+            lastAudio = ""
+            logAudio(am.activePlaybackConfigurations)
+        } catch (e: Exception) {
+            DiagLog.service(this, "audio_callback_error: ${e.message}")
+        }
         try {
             val med = GuardPrefs(this).meditationPackages
             activeNotifications?.filter { it.packageName in med }?.forEach { logNotif(it, "active") }
@@ -66,7 +86,24 @@ class GuardNotificationListener : NotificationListenerService() {
         super.onDestroy()
     }
 
+    private fun logAudio(configs: List<AudioPlaybackConfiguration>?) {
+        try {
+            val usages = configs.orEmpty().map { it.audioAttributes.usage }.sorted()
+            val music = getSystemService(AudioManager::class.java).isMusicActive
+            val key = "$usages|$music"
+            if (key == lastAudio) return
+            lastAudio = key
+            DiagLog.append(this, DiagLog.AUDIO, JSONObject().put("usages", JSONArray(usages)).put("music", music))
+        } catch (_: Exception) {
+        }
+    }
+
     private fun teardown() {
+        try {
+            audioCallback?.let { getSystemService(AudioManager::class.java).unregisterAudioPlaybackCallback(it) }
+        } catch (_: Exception) {
+        }
+        audioCallback = null
         try {
             msm?.removeOnActiveSessionsChangedListener(sessionsListener)
         } catch (_: Exception) {

@@ -36,6 +36,7 @@ describe('buildReport', () => {
       usage: [{ t, pkg: 'com.spotlightsix.zentimerlite2', cls: 'com.spotlightsix.zentimerlite2.TimerService', type: 19, name: 'FOREGROUND_SERVICE_START' }],
       media: [{ t, reset: true }],
       notifications: [],
+      audio: [{ t, usages: [1], music: true }],
       windows: [{ t, pkg: 'com.android.settings', cls: 'com.android.settings.SubSettings', texts: ['App info', 'Japan Quest'] }],
       service: [{ t, event: 'accessibility_connected' }],
     };
@@ -45,5 +46,6 @@ describe('buildReport', () => {
     expect(r).toContain('.TimerService');
     expect(r).toContain('listener (re)connected');
     expect(r).toContain('[App info | Japan Quest]');
+    expect(r).toContain('usages=[media] music=true');
   });
 });

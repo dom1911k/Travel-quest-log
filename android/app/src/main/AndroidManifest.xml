@@ -25,6 +25,28 @@
 
         </activity>
 
+        <!-- The block screen: its own task, so leaving it never lands back in the blocked app. -->
+        <activity
+            android:name=".guard.BlockActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|density|fontScale|locale|layoutDirection"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:screenOrientation="portrait"
+            android:taskAffinity="${applicationId}.block"
+            android:theme="@style/BlockTheme"
+            android:windowSoftInputMode="adjustResize" />
+
+        <!-- The in-app sit timer: keeps counting with the screen off and rings a bell. -->
+        <service
+            android:name=".guard.TimerService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Meditation timer that rings a bell when the chosen time is up" />
+        </service>
+
         <!-- Watches which app is in front (blocking, Settings bounce). Fails open: off = nothing blocked. -->
         <service
             android:name=".guard.GuardAccessibilityService"
@@ -89,6 +111,11 @@
         tools:ignore="QueryAllPackagesPermission" />
     <!-- In-app updates: hand downloaded release APKs to the system installer. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Sit timer: foreground service, CPU kept awake for the bell, and its notification. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Optional: lets the block screen appear even if Android delays activity starts. -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
 </manifest>

@@ -6,7 +6,7 @@ import type { Nav } from '../App';
 import { Button, Card, Screen, SectionTitle } from '../components/ui';
 import { Guard, isNative, type Diagnostics } from '../lib/guard';
 import { clock, dateTime, minutes, shortClass } from '../lib/format';
-import { buildReport } from '../lib/report';
+import { buildReport, usageName } from '../lib/report';
 import { useGuardStatus } from '../lib/useGuardStatus';
 
 type Range = 'day' | '24h' | '48h';
@@ -96,7 +96,7 @@ export function DiagnosticsScreen({ nav }: { nav: Nav }) {
                 <Stat label="Foreground" ms={s.foregroundMs} />
                 <Stat label="Foreground service" ms={s.fgServiceMs} />
                 <Stat label="Media playing" ms={s.mediaPlayingMs} />
-                <Stat label="Ongoing notification" ms={s.ongoingNotifMs} />
+                <Stat label="Service notification" ms={s.ongoingNotifMs} />
               </dl>
               <div className="mt-3 border-t border-line pt-3 text-[15px]">
                 <span className="text-ink-soft">Any signal: </span>
@@ -146,6 +146,14 @@ export function DiagnosticsScreen({ nav }: { nav: Nav }) {
                 </Line>
               ),
             )}
+          </Fold>
+          <Fold title="Audio playing (any app)" count={d.audio?.length ?? 0} open>
+            {(d.audio ?? []).map((r, i) => (
+              <Line key={i} t={clock(r.t)}>
+                {r.usages.length ? <b className="font-semibold">{r.usages.map(usageName).join(', ')}</b> : 'silence'}
+                {r.music ? ' · music active' : ''}
+              </Line>
+            ))}
           </Fold>
           <Fold title="Windows in front" count={d.windows.length}>
             {[...d.windows].reverse().map((r, i) => (

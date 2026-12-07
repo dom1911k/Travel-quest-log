@@ -1,4 +1,4 @@
-import { Capacitor, registerPlugin } from '@capacitor/core';
+import { Capacitor, registerPlugin, type PluginListenerHandle } from '@capacitor/core';
 
 /** Native guard state, read and written only through this plugin (see GuardPlugin.kt). */
 
@@ -63,6 +63,13 @@ export interface WindowRow {
   texts?: string[];
 }
 
+export interface AudioRow {
+  t: number;
+  /** AudioAttributes usages playing (1 media, 2 call, 4 alarm, 5 notification, 12 navigation, 14 game). */
+  usages: number[];
+  music: boolean;
+}
+
 export interface ServiceRow {
   t: number;
   event: string;
@@ -89,9 +96,46 @@ export interface Diagnostics {
   usage: UsageRow[];
   media: MediaRow[];
   notifications: NotifRow[];
+  audio: AudioRow[];
   windows: WindowRow[];
   service: ServiceRow[];
 }
+
+export type WindowState = 'NEEDS_SIT' | 'TOO_EARLY' | 'AVAILABLE' | 'ACTIVE' | 'USED';
+
+export interface TimerState {
+  running: boolean;
+  endsAt: number;
+  minutes: number;
+}
+
+export interface GuardState {
+  now: number;
+  day: string;
+  sit: { sat: boolean; method: 'auto' | 'timer' | 'manual' | null; detail: string | null; autoMs: number; thresholdMs: number };
+  window: { state: WindowState; endsAt: number; opensAt: number; minutes: number };
+  passesToday: number;
+  nextWaitMs: number;
+  timer: TimerState;
+  guardOn: boolean;
+}
+
+export interface GuardSettings {
+  eveningStartMin: number;
+  windowMinutes: number;
+  sitThresholdMin: number;
+  instead: string[];
+}
+
+export type LogEntry = { t: number; day: string; tz: string } & (
+  | { type: 'sit'; method: 'auto' | 'timer' | 'manual'; minutes?: number; app?: string; where?: string }
+  | { type: 'window'; minutes: number }
+  | { type: 'pass'; outcome: 'granted' | 'cancelled'; pkg: string; app: string; reason: string; waitMs: number; waitedMs?: number }
+  | { type: 'timer_stopped'; minutes: number; sat_ms: number }
+);
+
+/** Pages the native side can ask for (block screen links, timer notification). */
+export type NativePage = 'sit' | 'guardSettings' | 'today';
 
 interface GuardPlugin {
   getStatus(): Promise<GuardStatus>;
@@ -101,6 +145,18 @@ interface GuardPlugin {
   setMeditationPackages(o: { packages: string[] }): Promise<void>;
   getDiagnostics(o?: { from?: number }): Promise<Diagnostics>;
   clearDiagnostics(): Promise<void>;
+  getState(): Promise<GuardState>;
+  startWindow(): Promise<GuardState>;
+  confirmSit(o: { where: string }): Promise<GuardState & { ok: boolean }>;
+  startTimer(o: { minutes: number }): Promise<TimerState>;
+  stopTimer(): Promise<void>;
+  getBlocklist(): Promise<{ packages: string[] }>;
+  setBlocklist(o: { packages: string[] }): Promise<void>;
+  getGuardSettings(): Promise<GuardSettings>;
+  setGuardSettings(o: Partial<Omit<GuardSettings, 'windowMinutes'>>): Promise<GuardSettings>;
+  getLog(): Promise<{ entries: LogEntry[] }>;
+  takeLaunchPage(): Promise<{ page?: NativePage | null }>;
+  addListener(event: 'navigate', fn: (e: { page: NativePage }) => void): Promise<PluginListenerHandle>;
 }
 
 export const isNative = Capacitor.isNativePlatform();
@@ -147,11 +203,88 @@ const webStub: GuardPlugin = {
       usage: [],
       media: [],
       notifications: [],
+      audio: [],
       windows: [],
       service: [],
     };
   },
   async clearDiagnostics() {},
+  async getState() {
+    return stubState();
+  },
+  async startWindow() {
+    stub.windowStartedAt = Date.now();
+    return stubState();
+  },
+  async confirmSit({ where }) {
+    const ok = where.trim().length >= 8;
+    if (ok) stub.sat = true;
+    return { ...stubState(), ok };
+  },
+  async startTimer({ minutes }) {
+    stub.timerEndsAt = Date.now() + minutes * 60_000;
+    stub.timerMinutes = minutes;
+    return stubState().timer;
+  },
+  async stopTimer() {
+    stub.timerEndsAt = 0;
+  },
+  async getBlocklist() {
+    return { packages: stub.blocked };
+  },
+  async setBlocklist({ packages }) {
+    stub.blocked = packages;
+  },
+  async getGuardSettings() {
+    return { ...stub.settings };
+  },
+  async setGuardSettings(o) {
+    stub.settings = { ...stub.settings, ...o };
+    return { ...stub.settings };
+  },
+  async getLog() {
+    return { entries: [] };
+  },
+  async takeLaunchPage() {
+    return { page: null };
+  },
+  async addListener() {
+    return { remove: async () => {} };
+  },
 };
+
+const stub = {
+  sat: false,
+  windowStartedAt: 0,
+  timerEndsAt: 0,
+  timerMinutes: 0,
+  blocked: ['com.android.chrome'],
+  settings: {
+    eveningStartMin: 18 * 60,
+    windowMinutes: 15,
+    sitThresholdMin: 15,
+    instead: ['Read on the e-reader', 'An audiobook', 'Write 1 journal page', 'Walk to the konbini', "Today's quest", 'A sento'],
+  } as GuardSettings,
+};
+
+function stubState(): GuardState {
+  const now = Date.now();
+  const opens = new Date();
+  opens.setHours(18, 0, 0, 0);
+  const endsAt = stub.windowStartedAt + 15 * 60_000;
+  const state: WindowState =
+    now < endsAt ? 'ACTIVE' : stub.windowStartedAt ? 'USED' : !stub.sat ? 'NEEDS_SIT' : now < opens.getTime() ? 'TOO_EARLY' : 'AVAILABLE';
+  const timerRunning = stub.timerEndsAt > now;
+  return {
+    now,
+    day: new Date().toISOString().slice(0, 10),
+    sit: { sat: stub.sat, method: stub.sat ? 'manual' : null, detail: stub.sat ? 'Without the phone: the park' : null, autoMs: 4 * 60_000, thresholdMs: 15 * 60_000 },
+    window: { state, endsAt: state === 'ACTIVE' ? endsAt : 0, opensAt: opens.getTime(), minutes: 15 },
+    passesToday: 0,
+    nextWaitMs: 60_000,
+    timer: { running: timerRunning, endsAt: timerRunning ? stub.timerEndsAt : 0, minutes: stub.timerMinutes },
+    guardOn: false,
+  };
+}
 
 export const Guard: GuardPlugin = isNative ? registerPlugin<GuardPlugin>('Guard') : webStub;

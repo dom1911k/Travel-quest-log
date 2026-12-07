@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Status bar icon: the launcher torii in white, scaled to fill the 24dp frame. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="64"
+    android:viewportHeight="64"
+    android:tint="#FFFFFF">
+    <group android:translateX="-22" android:translateY="-26">
+        <path android:fillColor="#FFFFFF" android:pathData="M24,33 Q54,41 84,33 L82.5,40 Q54,46 25.5,40 Z" />
+        <path android:fillColor="#FFFFFF" android:pathData="M31,50 L77,50 L77,55 L31,55 Z" />
+        <path android:fillColor="#FFFFFF" android:pathData="M52,42.5 L56,42.5 L56,50 L52,50 Z" />
+        <path android:fillColor="#FFFFFF" android:pathData="M37,42 L43,42.6 L44.5,82 L35,82 Z" />
+        <path android:fillColor="#FFFFFF" android:pathData="M65,42.6 L71,42 L73,82 L63.5,82 Z" />
+    </group>
+</vector>

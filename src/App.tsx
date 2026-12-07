@@ -7,9 +7,14 @@ import { SetupScreen } from './screens/SetupScreen';
 import { DiagnosticsScreen } from './screens/DiagnosticsScreen';
 import { MeditationAppsScreen } from './screens/MeditationAppsScreen';
 import { LaterScreen } from './screens/LaterScreen';
+import { SitScreen } from './screens/SitScreen';
+import { BlockedAppsScreen } from './screens/BlockedAppsScreen';
+import { GuardSettingsScreen } from './screens/GuardSettingsScreen';
+import { GuardLogScreen } from './screens/GuardLogScreen';
+import { Guard, type NativePage } from './lib/guard';
 
 export type Tab = 'today' | 'quests' | 'log' | 'omiyage' | 'settings';
-export type Page = 'setup' | 'diagnostics' | 'meditationApps';
+export type Page = 'setup' | 'diagnostics' | 'meditationApps' | 'sit' | 'blockedApps' | 'guardSettings' | 'guardLog';
 
 export interface Nav {
   open: (p: Page) => void;
@@ -54,10 +59,35 @@ export function App() {
     };
   }, []);
 
+  // The block screen and the timer notification open the app on a page.
+  useEffect(() => {
+    const go = (p: NativePage | null | undefined) => {
+      if (p === 'today') {
+        setStack([]);
+        setTab('today');
+      } else if (p === 'sit') {
+        setTab('today');
+        setStack(['sit']);
+      } else if (p === 'guardSettings') {
+        setTab('settings');
+        setStack(['guardSettings']);
+      }
+    };
+    void Guard.takeLaunchPage().then((r) => go(r.page));
+    const sub = Guard.addListener('navigate', (e) => go(e.page));
+    return () => {
+      void sub.then((s) => s.remove());
+    };
+  }, []);
+
   let content;
   if (page === 'setup') content = <SetupScreen nav={nav} />;
   else if (page === 'diagnostics') content = <DiagnosticsScreen nav={nav} />;
   else if (page === 'meditationApps') content = <MeditationAppsScreen nav={nav} />;
+  else if (page === 'sit') content = <SitScreen nav={nav} />;
+  else if (page === 'blockedApps') content = <BlockedAppsScreen nav={nav} />;
+  else if (page === 'guardSettings') content = <GuardSettingsScreen nav={nav} />;
+  else if (page === 'guardLog') content = <GuardLogScreen nav={nav} />;
   else if (tab === 'today') content = <TodayScreen nav={nav} />;
   else if (tab === 'settings') content = <SettingsScreen nav={nav} />;
   else content = <LaterScreen tab={tab} />;
