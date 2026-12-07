@@ -1,0 +1,60 @@
+import { Bath, Check, Compass, Landmark, MapPin, Mountain, ShoppingBag, UtensilsCrossed, type LucideIcon } from 'lucide-react';
+import { cityName, type Category, type Quest } from '../lib/trip';
+
+export const CATEGORY_ICON: Record<Category, LucideIcon> = {
+  food: UtensilsCrossed,
+  shops: ShoppingBag,
+  nature: Mountain,
+  onsen: Bath,
+  temples: Landmark,
+  wildcard: Compass,
+  other: MapPin,
+};
+
+const ENERGY: Record<string, string> = { low: 'low energy', medium: 'some energy', high: 'high energy' };
+const COST: Record<string, string> = { cheap: '¥', mid: '¥¥', splurge: '¥¥¥' };
+
+export function questChips(q: Quest, showCity = false): string[] {
+  const chips: string[] = [];
+  if (showCity && q.city !== 'any') chips.push(cityName(q.city));
+  if (q.duration) chips.push(q.duration);
+  if (q.energy) chips.push(ENERGY[q.energy] ?? q.energy);
+  if (q.cost) chips.push(COST[q.cost] ?? q.cost);
+  if (q.weather === 'rain') chips.push('good in rain');
+  if (q.weather === 'dry') chips.push('needs dry weather');
+  if (q.carOnly) chips.push('car day');
+  if (q.dateHint) chips.push(q.dateHint.replace('..', ' – '));
+  return chips;
+}
+
+/** A quest at a glance. */
+export function QuestCard({ q, why = false, showCity = false, onClick }: { q: Quest; why?: boolean; showCity?: boolean; onClick?: () => void }) {
+  const Icon = CATEGORY_ICON[q.category] ?? MapPin;
+  const done = q.status === 'done';
+  const body = (
+    <div className={`flex items-start gap-3 ${q.status === 'skipped' ? 'opacity-50' : ''}`}>
+      <span className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${done ? 'bg-matcha/15 text-matcha' : 'bg-indigo-soft text-indigo'}`}>
+        {done ? <Check size={18} strokeWidth={2.6} /> : <Icon size={18} />}
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block font-display text-[17px] leading-snug">{q.title}</span>
+        {q.titleJa && <span className="block text-[13px] text-ink-faint">{q.titleJa}</span>}
+        {why && q.why && <span className="mt-1 line-clamp-3 block text-[14px] leading-snug text-ink-soft">{q.why}</span>}
+        <span className="mt-1.5 flex flex-wrap gap-1.5">
+          {questChips(q, showCity).map((c) => (
+            <span key={c} className="rounded-full bg-washi px-2 py-0.5 text-[12px] text-ink-soft">
+              {c}
+            </span>
+          ))}
+        </span>
+      </span>
+    </div>
+  );
+  return onClick ? (
+    <button onClick={onClick} className="block w-full rounded-2xl border border-line bg-paper p-3.5 text-left active:bg-line/40">
+      {body}
+    </button>
+  ) : (
+    body
+  );
+}

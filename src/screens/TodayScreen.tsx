@@ -1,19 +1,56 @@
-import { ShieldCheck } from 'lucide-react';
+import { useState } from 'react';
+import { Check, Compass, MapPin, Plus, ShieldCheck } from 'lucide-react';
 import type { Nav } from '../App';
 import { Button, Card, Screen } from '../components/ui';
 import { UpdateNotice } from '../components/Updates';
-import { GuardCard } from '../components/GuardCard';
+import { WindowCard } from '../components/GuardCard';
+import { HabitStrip } from '../components/HabitStrip';
+import { QuestCard } from '../components/QuestCard';
+import { DoneSheet } from '../components/DoneSheet';
+import { QuickAddSheet } from '../components/QuickAddSheet';
 import { permissions, requiredDone, useGuardStatus } from '../lib/useGuardStatus';
+import { useGuardState, useTick } from '../lib/useGuardState';
+import { useDayRecord, useQuests, useToday } from '../lib/useToday';
+import { mapsHref } from '../lib/maps';
+import { ago, cityName, isLongHike, isOnsen, lastDone, type Category, type Quest } from '../lib/trip';
 
 const DATE = new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
 
 export function TodayScreen({ nav }: { nav: Nav }) {
   const { status } = useGuardStatus();
+  const { state, setState, refresh } = useGuardState();
+  const t = useToday();
+  const quests = useQuests();
+  const rec = useDayRecord(t?.today.day ?? '');
+  const tomorrowRec = useDayRecord(t?.tomorrow.day ?? '');
+  const now = useTick(!!state && (state.window.state === 'ACTIVE' || state.timer.running));
+  const [doneQuest, setDoneQuest] = useState<Quest>();
+  const [logPreset, setLogPreset] = useState<{ title: string; category: Category; duration?: string }>();
+
   const perms = status ? permissions(status).filter((p) => !p.optional) : [];
-  const done = perms.filter((p) => p.ok && !p.warn).length;
+  const switchesOn = perms.filter((p) => p.ok && !p.warn).length;
+
+  if (!t) return <Screen title="Today">{null}</Screen>;
+  const { today, tomorrow } = t;
+  const thing = quests?.find((q) => q.id === rec?.questId);
+  const tomorrowThing = quests?.find((q) => q.id === tomorrowRec?.questId);
+  const hour = new Date(now).getHours();
+  const evening = hour >= 18 || hour < 4;
+
+  const lastOnsen = quests && lastDone(quests, isOnsen);
+  const lastHike = quests && lastDone(quests, isLongHike);
+
+  const subtitle = (
+    <>
+      {DATE.format(new Date())}
+      {today.workday ? ' · workday' : ''}
+      {today.carDay ? ' · car day' : ''}
+      {today.dayTrip && <span className="block text-[14px] text-ink-faint">Day trip option: {today.dayTrip.label}</span>}
+    </>
+  );
 
   return (
-    <Screen title="Today" subtitle={DATE.format(new Date())}>
+    <Screen title={today.overridden ? today.label : cityName(today.city)} subtitle={subtitle}>
       <UpdateNotice />
       {status && !requiredDone(status) && (
         <Card>
@@ -21,7 +58,7 @@ export function TodayScreen({ nav }: { nav: Nav }) {
             <ShieldCheck size={24} className="text-ink-faint" />
             <div className="flex-1">
               <h3 className="text-[17px]">Guard setup</h3>
-              <p className="mt-0.5 text-[15px] text-ink-soft">{`${done} of ${perms.length} switches on.`}</p>
+              <p className="mt-0.5 text-[15px] text-ink-soft">{`${switchesOn} of ${perms.length} switches on.`}</p>
             </div>
           </div>
           <Button className="mt-3 w-full" onClick={() => nav.open('setup')}>
@@ -30,11 +67,90 @@ export function TodayScreen({ nav }: { nav: Nav }) {
         </Card>
       )}
 
-      <GuardCard nav={nav} />
+      {thing ? (
+        <Card>
+          <p className="mb-2 text-[12px] font-bold tracking-wider text-ink-faint">TODAY'S ONE THING</p>
+          <QuestCard q={thing} why onClick={() => nav.open('quest', { id: thing.id })} />
+          {thing.status === 'done' ? (
+            <p className="mt-3 flex items-center gap-2 text-[15px] text-matcha">
+              <Check size={18} strokeWidth={2.6} /> Done{thing.note ? `: “${thing.note}”` : ''}
+            </p>
+          ) : (
+            <div className="mt-3 flex gap-2">
+              <Button className="flex-1" onClick={() => setDoneQuest(thing)}>
+                <Check size={18} /> Done
+              </Button>
+              <a href={mapsHref(thing)} className="inline-flex min-h-12 items-center gap-2 rounded-xl border border-indigo/40 px-4 text-[15px] font-semibold text-indigo active:bg-indigo-soft">
+                <MapPin size={18} /> Maps
+              </a>
+            </div>
+          )}
+          <Button kind="quiet" className="-ml-4 mt-1" onClick={() => nav.open('giveMeADay')}>
+            Something else
+          </Button>
+        </Card>
+      ) : (
+        <button onClick={() => nav.open('giveMeADay')} className="block w-full rounded-2xl bg-indigo p-5 text-left text-paper active:bg-indigo/90">
+          <span className="flex items-center gap-3">
+            <Compass size={28} />
+            <span className="font-display text-[24px]">Give me a day</span>
+          </span>
+          <span className="mt-1 block text-[15px] text-paper/80">Three quick questions, then 2–3 ideas for {today.cities.map(cityName).join(' or ')}.</span>
+        </button>
+      )}
 
-      <p className="px-1 text-[14px] leading-relaxed text-ink-faint">
-        Milestone 1: the guard is live. The habit strip, quests and “Give me a day” come next.
-      </p>
+      <HabitStrip info={today} rec={rec} guard={state} now={now} nav={nav} />
+
+      <WindowCard state={state} setState={setState} refresh={refresh} now={now} nav={nav} />
+
+      {(evening || tomorrowThing) && (
+        <Card>
+          <p className="mb-2 text-[12px] font-bold tracking-wider text-ink-faint">TOMORROW</p>
+          {tomorrow.city !== today.city && <p className="mb-2 text-[15px] text-ink-soft">Tomorrow you're in {cityName(tomorrow.city)}.</p>}
+          {tomorrowThing ? (
+            <>
+              <QuestCard q={tomorrowThing} onClick={() => nav.open('quest', { id: tomorrowThing.id })} />
+              <Button kind="quiet" className="-ml-4 mt-1" onClick={() => nav.open('giveMeADay', { for: 'tomorrow' })}>
+                Change
+              </Button>
+            </>
+          ) : (
+            <Button kind="outline" className="w-full" onClick={() => nav.open('giveMeADay', { for: 'tomorrow' })}>
+              Pick tomorrow’s one thing
+            </Button>
+          )}
+        </Card>
+      )}
+
+      {quests && (
+        <div className="space-y-1 px-1 text-[15px] text-ink-soft">
+          <Fact label="Last onsen/sento" day={lastOnsen} today={today.day} onLog={() => setLogPreset({ title: 'Sento', category: 'onsen' })} />
+          <Fact label="Last 3h+ hike" day={lastHike} today={today.day} onLog={() => setLogPreset({ title: 'Hike', category: 'nature', duration: '3h+' })} />
+        </div>
+      )}
+
+      {doneQuest && <DoneSheet quest={doneQuest} onClose={() => setDoneQuest(undefined)} />}
+      {logPreset && (
+        <QuickAddSheet
+          city={today.city}
+          cities={today.cities}
+          preset={{ ...logPreset, done: true }}
+          onClose={() => setLogPreset(undefined)}
+        />
+      )}
     </Screen>
+  );
+}
+
+function Fact({ label, day, today, onLog }: { label: string; day?: string; today: string; onLog: () => void }) {
+  return (
+    <div className="flex min-h-10 items-center gap-2">
+      <span className="flex-1">
+        {label}: {day ? ago(day, today) : 'not yet this trip'}
+      </span>
+      <button onClick={onLog} aria-label={`Log: ${label}`} className="flex h-9 w-9 items-center justify-center rounded-full text-ink-faint active:bg-line/60">
+        <Plus size={18} />
+      </button>
+    </div>
   );
 }

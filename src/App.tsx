@@ -12,12 +12,33 @@ import { BlockedAppsScreen } from './screens/BlockedAppsScreen';
 import { GuardSettingsScreen } from './screens/GuardSettingsScreen';
 import { GuardLogScreen } from './screens/GuardLogScreen';
 import { Guard, type NativePage } from './lib/guard';
+import { QuestsScreen } from './screens/QuestsScreen';
+import { QuestScreen } from './screens/QuestScreen';
+import { GiveMeADayScreen } from './screens/GiveMeADayScreen';
+import { CityScreen } from './screens/CityScreen';
+import { closeTopSheet } from './components/Sheet';
 
 export type Tab = 'today' | 'quests' | 'log' | 'omiyage' | 'settings';
-export type Page = 'setup' | 'diagnostics' | 'meditationApps' | 'sit' | 'blockedApps' | 'guardSettings' | 'guardLog';
+export type Page =
+  | 'setup'
+  | 'diagnostics'
+  | 'meditationApps'
+  | 'sit'
+  | 'blockedApps'
+  | 'guardSettings'
+  | 'guardLog'
+  | 'giveMeADay'
+  | 'quest'
+  | 'city';
+
+type Params = Record<string, string>;
+interface Entry {
+  page: Page;
+  params: Params;
+}
 
 export interface Nav {
-  open: (p: Page) => void;
+  open: (p: Page, params?: Params) => void;
   back: () => void;
   tab: (t: Tab) => void;
 }
@@ -32,11 +53,13 @@ const TABS: { id: Tab; label: string; Icon: typeof Sun }[] = [
 
 export function App() {
   const [tab, setTab] = useState<Tab>('today');
-  const [stack, setStack] = useState<Page[]>([]);
-  const page = stack[stack.length - 1];
+  const [stack, setStack] = useState<Entry[]>([]);
+  const top = stack[stack.length - 1];
+  const page = top?.page;
+  const params = top?.params ?? {};
 
   const nav: Nav = {
-    open: (p) => setStack((s) => [...s, p]),
+    open: (p, ps = {}) => setStack((s) => [...s, { page: p, params: ps }]),
     back: () => setStack((s) => s.slice(0, -1)),
     tab: (t) => {
       setStack([]);
@@ -50,6 +73,7 @@ export function App() {
   useEffect(() => {
     const sub = CapApp.addListener('backButton', () => {
       const { depth, tab: t } = backState.current;
+      if (closeTopSheet()) return;
       if (depth > 0) setStack((s) => s.slice(0, -1));
       else if (t !== 'today') setTab('today');
       else void CapApp.minimizeApp();
@@ -67,10 +91,10 @@ export function App() {
         setTab('today');
       } else if (p === 'sit') {
         setTab('today');
-        setStack(['sit']);
+        setStack([{ page: 'sit', params: {} }]);
       } else if (p === 'guardSettings') {
         setTab('settings');
-        setStack(['guardSettings']);
+        setStack([{ page: 'guardSettings', params: {} }]);
       }
     };
     void Guard.takeLaunchPage().then((r) => go(r.page));
@@ -88,13 +112,17 @@ export function App() {
   else if (page === 'blockedApps') content = <BlockedAppsScreen nav={nav} />;
   else if (page === 'guardSettings') content = <GuardSettingsScreen nav={nav} />;
   else if (page === 'guardLog') content = <GuardLogScreen nav={nav} />;
+  else if (page === 'giveMeADay') content = <GiveMeADayScreen nav={nav} forTomorrow={params.for === 'tomorrow'} />;
+  else if (page === 'quest') content = <QuestScreen nav={nav} id={params.id} />;
+  else if (page === 'city') content = <CityScreen nav={nav} />;
   else if (tab === 'today') content = <TodayScreen nav={nav} />;
   else if (tab === 'settings') content = <SettingsScreen nav={nav} />;
+  else if (tab === 'quests') content = <QuestsScreen nav={nav} />;
   else content = <LaterScreen tab={tab} />;
 
   return (
     <div className="min-h-full">
-      <main key={`${tab}/${page ?? ''}`}>{content}</main>
+      <main key={`${tab}/${stack.length}/${page ?? ''}/${params.id ?? ''}`}>{content}</main>
       <nav className="pb-safe fixed inset-x-0 bottom-0 border-t border-line bg-paper/95 backdrop-blur">
         <div className="mx-auto flex max-w-xl">
           {TABS.map(({ id, label, Icon }) => {

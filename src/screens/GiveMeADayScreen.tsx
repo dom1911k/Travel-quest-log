@@ -1,0 +1,117 @@
+import { useEffect, useMemo, useState } from 'react';
+import { MapPin, Shuffle } from 'lucide-react';
+import type { Nav } from '../App';
+import { Button, Card, Screen } from '../components/ui';
+import { QuestCard } from '../components/QuestCard';
+import { pickForToday, pickForTomorrow } from '../lib/db';
+import { mapsHref } from '../lib/maps';
+import { cityName, suggest, type Answers, type Quest } from '../lib/trip';
+import { useDayRecord, useQuests, useToday } from '../lib/useToday';
+
+const MAX_SHUFFLES = 2;
+
+const QUESTIONS: { key: keyof Answers; label: string; options: { v: string; label: string }[] }[] = [
+  { key: 'weather', label: 'Weather', options: [{ v: 'dry', label: 'Dry' }, { v: 'rain', label: 'Rain' }] },
+  { key: 'energy', label: 'Energy', options: [{ v: 'low', label: 'Low' }, { v: 'medium', label: 'Medium' }, { v: 'high', label: 'High' }] },
+  { key: 'time', label: 'Time', options: [{ v: '1h', label: '~1 hour' }, { v: 'half', label: 'Half day' }, { v: 'full', label: 'Full day' }] },
+];
+
+export function GiveMeADayScreen({ nav, forTomorrow = false }: { nav: Nav; forTomorrow?: boolean }) {
+  const t = useToday();
+  const quests = useQuests();
+  const info = t ? (forTomorrow ? t.tomorrow : t.today) : undefined;
+  // What's already picked for today and tomorrow isn't suggested again ("Something else").
+  const todayRec = useDayRecord(t?.today.day ?? '');
+  const tomorrowRec = useDayRecord(t?.tomorrow.day ?? '');
+  const picked = new Set([todayRec?.questId, tomorrowRec?.questId].filter((x): x is string => !!x));
+  const [a, setA] = useState<Partial<Answers>>({});
+  const [results, setResults] = useState<Quest[] | null>(null);
+  const [seen, setSeen] = useState<Set<string>>(new Set());
+  const [shuffles, setShuffles] = useState(0);
+
+  const complete = a.weather && a.energy && a.time ? (a as Answers) : null;
+  const answersKey = complete ? `${complete.weather}/${complete.energy}/${complete.time}` : '';
+  const ctx = useMemo(() => (info ? { day: info.day, cities: info.cities, carDay: info.carDay } : null), [info?.day, info?.cities.join(), info?.carDay]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // New answers: a fresh set of suggestions (not on every quest update).
+  useEffect(() => {
+    if (!complete || !quests || !ctx) return;
+    const r = suggest(quests, ctx, complete, Math.random, new Set(), picked);
+    setResults(r);
+    setSeen(new Set(r.map((q) => q.id)));
+    setShuffles(0);
+  }, [answersKey, !!quests, ctx]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const shuffle = () => {
+    if (!complete || !quests || !ctx || shuffles >= MAX_SHUFFLES) return;
+    const r = suggest(quests, ctx, complete, Math.random, seen, picked);
+    setResults(r);
+    setSeen(new Set([...seen, ...r.map((q) => q.id)]));
+    setShuffles(shuffles + 1);
+  };
+
+  const choose = async (q: Quest) => {
+    await (forTomorrow ? pickForTomorrow(q.id) : pickForToday(q.id));
+    nav.back();
+  };
+
+  const where = info ? info.cities.map(cityName).join(' + ') : '';
+
+  return (
+    <Screen
+      title={forTomorrow ? 'Tomorrow’s one thing' : 'Give me a day'}
+      subtitle={info ? `${where}${info.carDay ? ' · car day' : ''}` : ''}
+      onBack={nav.back}
+    >
+      <Card className="space-y-4">
+        {QUESTIONS.map((qn) => (
+          <div key={qn.key}>
+            <p className="mb-2 text-[14px] font-semibold text-ink-soft">{qn.label}</p>
+            <div className="flex gap-2">
+              {qn.options.map((o) => {
+                const on = a[qn.key] === o.v;
+                return (
+                  <button
+                    key={o.v}
+                    onClick={() => setA({ ...a, [qn.key]: o.v })}
+                    className={`min-h-12 flex-1 rounded-xl border text-[15px] font-semibold ${on ? 'border-indigo bg-indigo text-paper' : 'border-line text-ink-soft active:bg-line/40'}`}
+                  >
+                    {o.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        ))}
+      </Card>
+
+      {complete && results && results.length === 0 && (
+        <Card>
+          <p className="text-[15px] text-ink-soft">Nothing fits those answers. Try more time or energy, or add a place with + on the Quests tab.</p>
+        </Card>
+      )}
+
+      {complete &&
+        results?.map((q) => (
+          <Card key={q.id}>
+            <QuestCard q={q} why showCity={info ? info.cities.length > 1 : false} />
+            <div className="mt-3 flex gap-2">
+              <Button className="flex-1" onClick={() => void choose(q)}>
+                This one
+              </Button>
+              <a href={mapsHref(q)} className="inline-flex min-h-12 items-center gap-2 rounded-xl border border-indigo/40 px-4 text-[15px] font-semibold text-indigo active:bg-indigo-soft">
+                <MapPin size={18} /> Maps
+              </a>
+            </div>
+          </Card>
+        ))}
+
+      {complete && results && results.length > 0 && (
+        <Button kind="quiet" className="w-full" disabled={shuffles >= MAX_SHUFFLES} onClick={shuffle}>
+          <Shuffle size={18} />
+          {shuffles >= MAX_SHUFFLES ? 'That’s all the shuffles. Pick one.' : `Shuffle (${MAX_SHUFFLES - shuffles} left)`}
+        </Button>
+      )}
+    </Screen>
+  );
+}

@@ -13,9 +13,9 @@ Quest data and the itinerary live in [`seed-quests.json`](seed-quests.json).
 | Milestone | What | State |
 |---|---|---|
 | 0 | Skeleton, CI, GuardPlugin, permission onboarding, **diagnostic screen** | ✅ |
-| 1 | Blocklist, block screen, sit verification, evening window, emergency pass, guard log | ✅ this build |
-| 2 | Today screen, seed import, Give me a day, quest list | next |
-| 3 | jpdb WebView, escape protection, strict profile, souvenirs, log, review, export | |
+| 1 | Blocklist, block screen, sit verification, evening window, emergency pass, guard log | ✅ |
+| 2 | Today screen, seed import, Give me a day, quest list, quick-add, done with note and photo | ✅ this build |
+| 3 | jpdb WebView, escape protection, strict profile, souvenirs, trip log, weekly review, export | next |
 
 ---
 
@@ -94,6 +94,22 @@ Never uninstall to update: that deletes the data.
 - **Guard log** (Settings → Guard log): every sit, window and pass, with the reasons.
 - Fails open: if Accessibility is off, nothing is blocked. Escape protection (24-hour delays for
   loosening the rules, the Settings bounce) comes in milestone 3; until then changes apply at once.
+
+## Today and quests (milestone 2)
+
+- **Today** shows where you are (from the itinerary in `seed-quests.json`; Settings → Current city
+  to override), whether it's a workday or a car day, and a day-trip option if there is one.
+- **Give me a day:** weather, energy, time → 2–3 quests for where you are plus 1 wildcard. Car-only
+  quests only on car days (Dec 18–25), date-bound ones only on their dates (and first when they
+  fit), quests you haven't done first, skipped ones never. Two shuffles, then pick.
+- **The habit strip:** Sat (from the guard), Moved 15 min, Journal page (with an optional photo),
+  Laptop stayed packed (not on workdays). No streaks; unchecked is just empty.
+- **Tomorrow's one thing:** after 18:00, pick it; the next morning it's at the top of Today.
+- **Rhythm facts:** last onsen/sento and last 3h+ hike, from done quests; **+** logs one.
+- **Quests tab:** by city and category; **+** adds one in ten seconds (name, category, city,
+  optional map link). Done asks for an optional one-line memory and a photo.
+- The bundled seed is merged on first launch and whenever an update changes it; Settings →
+  Import a quests file merges a newer file. Both merge by id and keep your statuses and notes.
 
 ## Testing on the Pixel
 
