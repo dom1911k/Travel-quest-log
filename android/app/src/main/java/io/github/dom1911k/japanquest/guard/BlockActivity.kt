@@ -27,6 +27,7 @@ import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import io.github.dom1911k.japanquest.MainActivity
 import java.util.Date
 import kotlin.math.max
@@ -73,9 +74,21 @@ class BlockActivity : AppCompatActivity() {
         }
     }
 
+    /** Day or evening colours, picked again at every render. */
+    private var pal = Palette.DAY
+
+    private fun applyPalette() {
+        pal = Palette.now(this)
+        window.decorView.setBackgroundColor(pal.washi)
+        WindowInsetsControllerCompat(window, window.decorView).apply {
+            isAppearanceLightStatusBars = !pal.dark
+            isAppearanceLightNavigationBars = !pal.dark
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.decorView.setBackgroundColor(WASHI)
+        applyPalette()
         content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(24), dp(24), dp(24), dp(32))
@@ -240,23 +253,24 @@ class BlockActivity : AppCompatActivity() {
     // ---- UI ----
 
     private fun render() {
+        applyPalette()
         content.removeAllViews()
         countdown = null
         progress = null
         val s = snap
         val minutes = GuardPrefs(this).windowMinutes
 
-        content.add(text("JAPAN QUEST", 12f, INK_FAINT, bold = true).apply { letterSpacing = 0.12f }, bottom = 10)
-        content.add(text("$label is resting", 30f, INK, serif = true), bottom = 8)
+        content.add(text("JAPAN QUEST", 12f, pal.inkFaint, bold = true).apply { letterSpacing = 0.12f }, bottom = 10)
+        content.add(text("$label is resting", 30f, pal.ink, serif = true), bottom = 8)
         if (s == null) {
-            content.add(text(" ", 16f, INK_SOFT))
+            content.add(text(" ", 16f, pal.inkSoft))
             return
         }
-        content.add(text(subtitle(s, minutes), 16f, INK_SOFT), bottom = 20)
+        content.add(text(subtitle(s, minutes), 16f, pal.inkSoft), bottom = 20)
 
         if (s.window.state == GuardRules.WindowState.AVAILABLE && wait == null) {
             content.add(button("Start my $minutes minutes", primary = true) { startWindow() }, bottom = 6)
-            content.add(text("One window a day for all blocked apps, running from when you start it.", 13f, INK_FAINT), bottom = 20)
+            content.add(text("One window a day for all blocked apps, running from when you start it.", 13f, pal.inkFaint), bottom = 20)
         }
 
         val strict = s.window.state == GuardRules.WindowState.STRICT
@@ -281,15 +295,15 @@ class BlockActivity : AppCompatActivity() {
 
     private fun sitCard(s: Snapshot): View {
         val c = card()
-        c.add(text("TODAY'S SIT", 12f, INK_FAINT, bold = true).apply { letterSpacing = 0.08f }, bottom = 6)
+        c.add(text("TODAY'S SIT", 12f, pal.inkFaint, bold = true).apply { letterSpacing = 0.08f }, bottom = 6)
         if (s.sit.sat) {
-            c.add(text("Done · ${s.sit.detail ?: ""}", 16f, MATCHA, bold = true))
+            c.add(text("Done · ${s.sit.detail ?: ""}", 16f, pal.matcha, bold = true))
             return c
         }
         val got = s.sit.autoMs / 60_000
         val need = s.sit.thresholdMs / 60_000
-        c.add(text("Not yet", 16f, INK, bold = true), bottom = 2)
-        c.add(text(if (got > 0) "$got of $need minutes in your meditation app so far." else "$need minutes in your meditation app, the in-app timer, or a sit without the phone.", 14f, INK_SOFT), bottom = 12)
+        c.add(text("Not yet", 16f, pal.ink, bold = true), bottom = 2)
+        c.add(text(if (got > 0) "$got of $need minutes in your meditation app so far." else "$need minutes in your meditation app, the in-app timer, or a sit without the phone.", 14f, pal.inkSoft), bottom = 12)
         if (wait != null) return c
         c.add(button("Start a sit", primary = s.window.state == GuardRules.WindowState.NEEDS_SIT) { openMain("sit") }, bottom = 4)
         for (p in GuardPrefs(this).meditationPackages.sorted()) {
@@ -301,7 +315,7 @@ class BlockActivity : AppCompatActivity() {
 
     private fun insteadCard(): View {
         val c = card()
-        c.add(text("INSTEAD, MAYBE", 12f, INK_FAINT, bold = true).apply { letterSpacing = 0.08f }, bottom = 10)
+        c.add(text("INSTEAD, MAYBE", 12f, pal.inkFaint, bold = true).apply { letterSpacing = 0.08f }, bottom = 10)
         val flow = FlowLayout(this, dp(8))
         val prefs = GuardPrefs(this)
         for (item in prefs.instead) {
@@ -332,18 +346,18 @@ class BlockActivity : AppCompatActivity() {
         val w = wait
         val waitText = duration(s.nextWaitMs)
         if (w != null) {
-            c.add(text("Waiting for your pass", 16f, INK, bold = true), bottom = 8)
-            countdown = text(clock(w.waitMs - (SystemClock.elapsedRealtime() - w.startedAt)), 44f, INDIGO, serif = true).also { c.add(it, bottom = 8) }
+            c.add(text("Waiting for your pass", 16f, pal.ink, bold = true), bottom = 8)
+            countdown = text(clock(w.waitMs - (SystemClock.elapsedRealtime() - w.startedAt)), 44f, pal.indigo, serif = true).also { c.add(it, bottom = 8) }
             progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
                 max = 1000
-                progressTintList = android.content.res.ColorStateList.valueOf(INDIGO)
+                progressTintList = android.content.res.ColorStateList.valueOf(pal.indigo)
             }.also { c.add(it, bottom = 10) }
-            c.add(text("“${w.reason}”", 14f, INK_SOFT), bottom = 6)
-            c.add(text("Stay on this screen. Leaving it cancels the pass. Then $label opens for 5 minutes.", 13f, INK_FAINT), bottom = 10)
+            c.add(text("“${w.reason}”", 14f, pal.inkSoft), bottom = 6)
+            c.add(text("Stay on this screen. Leaving it cancels the pass. Then $label opens for 5 minutes.", 13f, pal.inkFaint), bottom = 10)
             c.add(linkButton("Cancel") { cancelWait() })
             return c
         }
-        notice?.let { c.add(text(it, 14f, INK_SOFT), bottom = 8) }
+        notice?.let { c.add(text(it, 14f, pal.inkSoft), bottom = 8) }
         if (!emergencyOpen) {
             c.add(linkButton("I actually need it now") {
                 emergencyOpen = true
@@ -351,7 +365,7 @@ class BlockActivity : AppCompatActivity() {
             })
             return c
         }
-        c.add(text("What do you need it for?", 16f, INK, bold = true), bottom = 8)
+        c.add(text("What do you need it for?", 16f, pal.ink, bold = true), bottom = 8)
         val start = button("Start the $waitText wait", primary = true) { startWait() }
         val input = EditText(this).apply {
             setText(reasonDraft)
@@ -360,9 +374,9 @@ class BlockActivity : AppCompatActivity() {
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES or InputType.TYPE_TEXT_FLAG_MULTI_LINE
             minLines = 2
             textSize = 16f
-            setTextColor(INK)
-            setHintTextColor(INK_FAINT)
-            background = rounded(Color.WHITE, LINE, 10)
+            setTextColor(pal.ink)
+            setHintTextColor(pal.inkFaint)
+            background = rounded(pal.field, pal.line, 10)
             setPadding(dp(12), dp(10), dp(12), dp(10))
             addTextChangedListener(object : TextWatcher {
                 override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
@@ -375,7 +389,7 @@ class BlockActivity : AppCompatActivity() {
         }
         c.add(input, bottom = 6)
         val nth = s.passesToday + 1
-        c.add(text("At least ${GuardRules.MIN_REASON_CHARS} characters. Pass $nth today: a $waitText wait, then $label opens for 5 minutes. Every pass is logged.", 13f, INK_FAINT), bottom = 12)
+        c.add(text("At least ${GuardRules.MIN_REASON_CHARS} characters. Pass $nth today: a $waitText wait, then $label opens for 5 minutes. Every pass is logged.", 13f, pal.inkFaint), bottom = 12)
         enable(start, reasonDraft.trim().length >= GuardRules.MIN_REASON_CHARS)
         c.add(start, bottom = 4)
         c.add(linkButton("Never mind") {
@@ -412,7 +426,7 @@ class BlockActivity : AppCompatActivity() {
 
     private fun card() = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
-        background = rounded(PAPER, LINE, 16)
+        background = rounded(pal.paper, pal.line, 16)
         setPadding(dp(18), dp(16), dp(18), dp(16))
     }
 
@@ -421,8 +435,8 @@ class BlockActivity : AppCompatActivity() {
         isAllCaps = false
         textSize = 16f
         stateListAnimator = null
-        setTextColor(if (primary) Color.WHITE else INDIGO)
-        background = rounded(if (primary) INDIGO else Color.TRANSPARENT, if (primary) null else INDIGO, 12)
+        setTextColor(if (primary) pal.onIndigo else pal.indigo)
+        background = rounded(if (primary) pal.indigo else Color.TRANSPARENT, if (primary) null else pal.indigo, 12)
         minHeight = dp(52)
         setOnClickListener { onClick() }
     }
@@ -430,7 +444,7 @@ class BlockActivity : AppCompatActivity() {
     private fun linkButton(label: String, onClick: () -> Unit) = TextView(this).apply {
         text = label
         textSize = 15f
-        setTextColor(INDIGO)
+        setTextColor(pal.indigo)
         typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         setPadding(0, dp(10), 0, dp(10))
         isClickable = true
@@ -441,8 +455,8 @@ class BlockActivity : AppCompatActivity() {
     private fun chip(label: String, onClick: () -> Unit) = TextView(this).apply {
         text = label
         textSize = 14f
-        setTextColor(INK)
-        background = rounded(WASHI, LINE, 18)
+        setTextColor(pal.ink)
+        background = rounded(pal.washi, pal.line, 18)
         setPadding(dp(14), dp(8), dp(14), dp(8))
         gravity = Gravity.CENTER
         isClickable = true
@@ -513,13 +527,8 @@ class BlockActivity : AppCompatActivity() {
         /** The blocked package the block screen is showing right now, if it is in front. */
         @Volatile var visibleFor: String? = null
 
-        val WASHI = Color.parseColor("#F4EFE4")
-        private val PAPER = Color.parseColor("#FBF8F1")
-        private val LINE = Color.parseColor("#E2D9C7")
-        private val INK = Color.parseColor("#22201C")
-        private val INK_SOFT = Color.parseColor("#5B554B")
-        private val INK_FAINT = Color.parseColor("#8A8376")
-        val INDIGO = Color.parseColor("#2F3E66")
-        private val MATCHA = Color.parseColor("#6B7A4B")
+        /** Daytime colours, for the other native screens (jpdb, trip book). */
+        val WASHI = Palette.DAY.washi
+        val INDIGO = Palette.DAY.indigo
     }
 }

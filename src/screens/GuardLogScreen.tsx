@@ -47,7 +47,7 @@ export function GuardLogScreen({ nav }: { nav: Nav }) {
     <Screen title="Guard log" subtitle="Sits, evening windows and emergency passes, newest first." onBack={nav.back}>
       {entries && entries.length === 0 && (
         <Card>
-          <p className="text-[15px] text-ink-soft">Nothing yet. Your first sit will show up here.</p>
+          <p className="text-[15px] text-ink-soft">Quiet so far. Your first sit will be the first line here.</p>
         </Card>
       )}
       {days.map(({ day, items }) => (

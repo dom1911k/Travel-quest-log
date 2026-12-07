@@ -443,6 +443,27 @@ class GuardPlugin : Plugin() {
         }.start()
     }
 
+    // ---- Evening palette ----
+
+    /** Status and navigation bar icons to match the web palette; reports Android's dark mode. */
+    @PluginMethod
+    fun setEvening(call: PluginCall) {
+        val on = call.getBoolean("on") ?: false
+        val act = activity ?: return call.resolve(JSObject().put("systemDark", Palette.systemDark(ctx)))
+        act.runOnUiThread {
+            val w = act.window
+            w.decorView.setBackgroundColor(if (on) Palette.EVENING.washi else Palette.DAY.washi)
+            androidx.core.view.WindowInsetsControllerCompat(w, w.decorView).apply {
+                isAppearanceLightStatusBars = !on
+                isAppearanceLightNavigationBars = !on
+            }
+            call.resolve(JSObject().put("systemDark", Palette.systemDark(ctx)))
+        }
+    }
+
+    @PluginMethod
+    fun systemDark(call: PluginCall) = call.resolve(JSObject().put("dark", Palette.systemDark(ctx)))
+
     // ---- Guard log ----
 
     @PluginMethod

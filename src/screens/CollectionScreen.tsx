@@ -20,7 +20,7 @@ function Grid({ photos }: { photos: AlbumPhoto[] }) {
         <button key={`${p.path}-${p.at}`} onClick={() => openViewerAt(photos, p.path)} className="relative block overflow-hidden rounded-lg">
           <PhotoThumb path={p.path} className="aspect-square w-full" />
           {p.city && (
-            <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-ink/60 to-transparent px-1.5 pt-4 pb-1 text-left text-[11px] font-semibold text-paper">
+            <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-sumi/60 to-transparent px-1.5 pt-4 pb-1 text-left text-[11px] font-semibold text-shiro">
               {cityName(p.city)}
             </span>
           )}

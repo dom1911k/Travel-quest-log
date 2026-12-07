@@ -85,7 +85,14 @@ export function QuestsScreen({ nav }: { nav: Nav }) {
         ))}
       </div>
 
-      {quests && shown.length === 0 && <p className="px-1 py-6 text-center text-[15px] text-ink-soft">Nothing here yet. Add one with +.</p>}
+      {quests && shown.length === 0 && (
+        <div className="px-3 py-8 text-center">
+          <p className="font-display text-[19px] text-ink">
+            {city === 'all' || city === 'any' ? 'A blank page for this one.' : `Nothing like this in ${cityName(city)} yet.`}
+          </p>
+          <p className="mt-1 text-[15px] text-ink-soft">Spotted something good? Add it with + and it'll be here next time.</p>
+        </div>
+      )}
       {cat === 'photo' && (
         <button
           onClick={() => nav.open('collections')}

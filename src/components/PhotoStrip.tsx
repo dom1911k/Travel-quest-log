@@ -43,7 +43,7 @@ function Thumb({ path, cover, onTap, onLong, className }: { path: string; cover:
   return (
     <button {...press} className={`relative block select-none overflow-hidden rounded-xl ${className}`} style={{ WebkitTouchCallout: 'none' }}>
       <PhotoThumb path={path} className="h-full w-full" />
-      {cover && onLong && <span className="absolute bottom-1.5 left-1.5 rounded-full bg-ink/60 px-2 py-0.5 text-[11px] font-semibold text-paper">Cover</span>}
+      {cover && onLong && <span className="absolute bottom-1.5 left-1.5 rounded-full bg-sumi/60 px-2 py-0.5 text-[11px] font-semibold text-shiro">Cover</span>}
     </button>
   );
 }

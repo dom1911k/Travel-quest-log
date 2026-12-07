@@ -3,12 +3,24 @@ import { MapPin, Shuffle } from 'lucide-react';
 import type { Nav } from '../App';
 import { Button, Card, Screen } from '../components/ui';
 import { QuestCard } from '../components/QuestCard';
-import { pickForToday, pickForTomorrow } from '../lib/db';
+import { getMeta, pickForToday, pickForTomorrow, setMeta } from '../lib/db';
 import { mapsHref } from '../lib/maps';
 import { cityName, suggest, tripCities, visitContext, type Answers, type DayContext, type Quest } from '../lib/trip';
 import { useDayRecord, useQuests, useToday, useTrip } from '../lib/useToday';
 
 const MAX_SHUFFLES = 2;
+
+/** Today's answers and the last suggestions, kept until an answer changes (or the day does). */
+interface Remembered {
+  day: string;
+  answers: Partial<Answers>;
+  city: string | null;
+  key: string;
+  results: string[];
+  seen: string[];
+  shuffles: number;
+}
+const memoryKey = (forTomorrow: boolean) => (forTomorrow ? 'gmad:tomorrow' : 'gmad:today');
 
 const shortDay = (day: string) => new Date(`${day}T12:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
 
@@ -34,9 +46,41 @@ export function GiveMeADayScreen({ nav, forTomorrow = false }: { nav: Nav; forTo
   const [results, setResults] = useState<Quest[] | null>(null);
   const [seen, setSeen] = useState<Set<string>>(new Set());
   const [shuffles, setShuffles] = useState(0);
+  // Suggestions restored from earlier today, for these exact answers: shown instead of new ones.
+  const [restored, setRestored] = useState<Remembered | null>(null);
+  const [loaded, setLoaded] = useState(false);
+  const today = t?.today.day;
+
+  useEffect(() => {
+    if (!today || loaded) return;
+    void (async () => {
+      const mine = await getMeta<Remembered | null>(memoryKey(forTomorrow), null);
+      if (mine?.day === today) {
+        setA(mine.answers);
+        setCity(mine.city);
+        setRestored(mine);
+      } else if (forTomorrow) {
+        // Tomorrow's pick starts from today's weather.
+        const t0 = await getMeta<Remembered | null>(memoryKey(false), null);
+        if (t0?.day === today && t0.answers.weather) setA({ weather: t0.answers.weather });
+      }
+      setLoaded(true);
+    })();
+  }, [today, loaded, forTomorrow]);
 
   const complete = a.weather && a.energy && a.time && a.who ? (a as Answers) : null;
-  const answersKey = complete ? `${complete.weather}/${complete.energy}/${complete.time}/${complete.who}` : '';
+  const answersKey = complete ? `${complete.weather}/${complete.energy}/${complete.time}/${complete.who}/${city ?? ''}` : '';
+
+  const remember = (r: Quest[], seenIds: string[], n: number) => {
+    if (!today) return;
+    void setMeta(memoryKey(forTomorrow), { day: today, answers: a, city, key: answersKey, results: r.map((q) => q.id), seen: seenIds, shuffles: n } satisfies Remembered);
+  };
+
+  // Answers given but not complete yet: still remember them.
+  useEffect(() => {
+    if (!loaded || !today || complete) return;
+    void setMeta(memoryKey(forTomorrow), { day: today, answers: a, city, key: '', results: [], seen: [], shuffles: 0 } satisfies Remembered);
+  }, [loaded, JSON.stringify(a), city]); // eslint-disable-line react-hooks/exhaustive-deps
   const ctx = useMemo<DayContext | null>(() => {
     if (!info) return null;
     if (city && trip && !info.cities.includes(city)) return visitContext(trip, info.day, city);
@@ -45,19 +89,32 @@ export function GiveMeADayScreen({ nav, forTomorrow = false }: { nav: Nav; forTo
 
   // New answers: a fresh set of suggestions (not on every quest update).
   useEffect(() => {
-    if (!complete || !quests || !ctx) return;
+    if (!loaded || !complete || !quests || !ctx) return;
+    if (restored && restored.key === answersKey) {
+      const back = restored.results.map((id) => quests.find((q) => q.id === id)).filter((q): q is Quest => !!q && q.status === 'open');
+      if (back.length) {
+        setResults(back);
+        setSeen(new Set(restored.seen));
+        setShuffles(restored.shuffles);
+        return;
+      }
+    }
+    setRestored(null);
     const r = suggest(quests, ctx, complete, Math.random, new Set(), picked);
     setResults(r);
     setSeen(new Set(r.map((q) => q.id)));
     setShuffles(0);
-  }, [answersKey, !!quests, ctx]); // eslint-disable-line react-hooks/exhaustive-deps
+    remember(r, r.map((q) => q.id), 0);
+  }, [answersKey, !!quests, ctx, loaded]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const shuffle = () => {
     if (!complete || !quests || !ctx || shuffles >= MAX_SHUFFLES) return;
     const r = suggest(quests, ctx, complete, Math.random, seen, picked);
+    const nextSeen = [...seen, ...r.map((q) => q.id)];
     setResults(r);
-    setSeen(new Set([...seen, ...r.map((q) => q.id)]));
+    setSeen(new Set(nextSeen));
     setShuffles(shuffles + 1);
+    remember(r, nextSeen, shuffles + 1);
   };
 
   const choose = async (q: Quest) => {

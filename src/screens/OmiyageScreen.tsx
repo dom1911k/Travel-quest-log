@@ -47,7 +47,8 @@ export function OmiyageScreen({ nav }: { nav: Nav }) {
     <Screen title="Omiyage" subtitle={list.length ? `${yen(t.spent)} spent${t.planned ? ` · about ${yen(t.planned)} still to go` : ''}` : 'Who gets what, and what it cost.'}>
       {!list.length && (
         <Card>
-          <p className="text-[15px] leading-relaxed text-ink-soft">Nothing yet. Add a person and an idea; tick it off when it's bought.</p>
+          <p className="font-display text-[19px] text-ink">Who would love a little something from Japan?</p>
+          <p className="mt-1 text-[15px] leading-relaxed text-ink-soft">Add a person and an idea, even a vague one. Tick it off when it's bought.</p>
         </Card>
       )}
       {open.length > 0 && (

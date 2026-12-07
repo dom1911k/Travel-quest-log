@@ -229,6 +229,8 @@ interface GuardPlugin {
   takePhoto(): Promise<{ cancelled?: boolean; path?: string; takenAt?: number; gallery?: boolean }>;
   pickPhotos(o: { max: number }): Promise<{ photos: { path: string; takenAt: number }[]; failed?: number }>;
   openTripBook(o: { html: string; images: string[]; title: string }): Promise<void>;
+  setEvening(o: { on: boolean }): Promise<{ systemDark: boolean }>;
+  systemDark(): Promise<{ dark: boolean }>;
   getReminder(): Promise<ReminderSettings>;
   setReminder(o: { on?: boolean; minute?: number }): Promise<ReminderSettings>;
   setReminderState(o: ReminderState): Promise<void>;
@@ -308,6 +310,12 @@ const webStub: GuardPlugin = {
   async openTripBook({ html }) {
     const w = window.open('', '_blank');
     w?.document.write(html);
+  },
+  async setEvening() {
+    return { systemDark: window.matchMedia('(prefers-color-scheme: dark)').matches };
+  },
+  async systemDark() {
+    return { dark: window.matchMedia('(prefers-color-scheme: dark)').matches };
   },
   async getReminder() {
     return { ...stub.reminder };

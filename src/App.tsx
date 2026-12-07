@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { App as CapApp } from '@capacitor/app';
-import { Compass, Gift, Images, Settings as SettingsIcon, Sun } from 'lucide-react';
+import { Compass, Gift, Images, Sun } from 'lucide-react';
 import { TodayScreen } from './screens/TodayScreen';
 import { SettingsScreen } from './screens/SettingsScreen';
 import { SetupScreen } from './screens/SetupScreen';
@@ -21,14 +21,16 @@ import { GuardSettingsScreen } from './screens/GuardSettingsScreen';
 import { GuardLogScreen } from './screens/GuardLogScreen';
 import { Guard, type NativePage } from './lib/guard';
 import { scrollToWhenReady, useReminderMirror } from './lib/reminder';
+import { useEveningPalette } from './lib/evening';
 import { QuestsScreen } from './screens/QuestsScreen';
 import { QuestScreen } from './screens/QuestScreen';
 import { GiveMeADayScreen } from './screens/GiveMeADayScreen';
 import { CityScreen } from './screens/CityScreen';
 import { closeTopSheet } from './components/Sheet';
 
-export type Tab = 'today' | 'quests' | 'album' | 'omiyage' | 'settings';
+export type Tab = 'today' | 'quests' | 'album' | 'omiyage';
 export type Page =
+  | 'settings'
   | 'setup'
   | 'diagnostics'
   | 'meditationApps'
@@ -63,34 +65,73 @@ const TABS: { id: Tab; label: string; Icon: typeof Sun }[] = [
   { id: 'quests', label: 'Quests', Icon: Compass },
   { id: 'album', label: 'Album', Icon: Images },
   { id: 'omiyage', label: 'Omiyage', Icon: Gift },
-  { id: 'settings', label: 'Settings', Icon: SettingsIcon },
 ];
+
+// Where each screen was scrolled to, so coming back from a detail page lands in the same spot.
+const scrolls = new Map<string, number>();
+const viewKeyOf = (tab: Tab, stack: Entry[]) => {
+  const top = stack[stack.length - 1];
+  return `${tab}/${stack.length}/${top?.page ?? ''}/${top?.params.id ?? ''}`;
+};
+
+/** Scrolls back to `y` once the screen has loaded enough to be that tall. */
+function restoreScroll(y: number) {
+  const start = Date.now();
+  const step = () => {
+    window.scrollTo(0, y);
+    if (Math.abs(window.scrollY - y) > 2 && Date.now() - start < 1500) requestAnimationFrame(step);
+  };
+  step();
+}
 
 export function App() {
   const [tab, setTab] = useState<Tab>('today');
   const [stack, setStack] = useState<Entry[]>([]);
   useReminderMirror();
+  useEveningPalette();
   const top = stack[stack.length - 1];
   const page = top?.page;
   const params = top?.params ?? {};
 
+  const viewKey = viewKeyOf(tab, stack);
+  const currentView = useRef(viewKey);
+  currentView.current = viewKey;
+  const restoring = useRef(false);
+  const goBack = () => {
+    restoring.current = true;
+    setStack((s) => s.slice(0, -1));
+  };
+
   const nav: Nav = {
-    open: (p, ps = {}) => setStack((s) => [...s, { page: p, params: ps }]),
-    back: () => setStack((s) => s.slice(0, -1)),
+    open: (p, ps = {}) => {
+      scrolls.set(currentView.current, window.scrollY);
+      setStack((s) => [...s, { page: p, params: ps }]);
+    },
+    back: goBack,
     tab: (t) => {
       setStack([]);
       setTab(t);
     },
   };
 
+  // Forward: start at the top. Back: where you were.
+  useLayoutEffect(() => {
+    if (restoring.current) {
+      restoring.current = false;
+      restoreScroll(scrolls.get(viewKey) ?? 0);
+    } else window.scrollTo(0, 0);
+  }, [viewKey]);
+
   // Android back: close the open page, then go to Today, then leave the app.
   const backState = useRef({ depth: 0, tab });
+  const goBackRef = useRef(goBack);
+  goBackRef.current = goBack;
   backState.current = { depth: stack.length, tab };
   useEffect(() => {
     const sub = CapApp.addListener('backButton', () => {
       const { depth, tab: t } = backState.current;
       if (closeTopSheet()) return;
-      if (depth > 0) setStack((s) => s.slice(0, -1));
+      if (depth > 0) goBackRef.current();
       else if (t !== 'today') setTab('today');
       else void CapApp.minimizeApp();
     });
@@ -113,8 +154,11 @@ export function App() {
         setTab('today');
         setStack([{ page: 'sit', params: {} }]);
       } else if (p === 'guardSettings') {
-        setTab('settings');
-        setStack([{ page: 'guardSettings', params: {} }]);
+        setTab('today');
+        setStack([
+          { page: 'settings', params: {} },
+          { page: 'guardSettings', params: {} },
+        ]);
       }
     };
     void Guard.takeLaunchPage().then((r) => go(r.page));
@@ -125,7 +169,8 @@ export function App() {
   }, []);
 
   let content;
-  if (page === 'setup') content = <SetupScreen nav={nav} />;
+  if (page === 'settings') content = <SettingsScreen nav={nav} />;
+  else if (page === 'setup') content = <SetupScreen nav={nav} />;
   else if (page === 'diagnostics') content = <DiagnosticsScreen nav={nav} />;
   else if (page === 'meditationApps') content = <MeditationAppsScreen nav={nav} />;
   else if (page === 'sit') content = <SitScreen nav={nav} />;
@@ -142,7 +187,6 @@ export function App() {
   else if (page === 'collection') content = <CollectionScreen nav={nav} id={params.id} />;
   else if (page === 'collections') content = <CollectionsScreen nav={nav} />;
   else if (tab === 'today') content = <TodayScreen nav={nav} />;
-  else if (tab === 'settings') content = <SettingsScreen nav={nav} />;
   else if (tab === 'quests') content = <QuestsScreen nav={nav} />;
   else if (tab === 'album') content = <AlbumScreen nav={nav} />;
   else content = <OmiyageScreen nav={nav} />;

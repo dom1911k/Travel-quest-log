@@ -5,6 +5,7 @@ import { PhotoStrip } from './PhotoStrip';
 import { toast } from './Toast';
 import { markDone } from '../lib/db';
 import { takePhoto } from '../lib/photos';
+import { lightTap } from '../lib/haptics';
 import type { Quest } from '../lib/trip';
 
 /**
@@ -25,7 +26,10 @@ export function DoneSheet({ quest, onClose }: { quest: Quest; onClose: () => voi
   const save = async () => {
     const first = quest.status !== 'done';
     await markDone(quest.id, note, photos);
-    if (first) toast('Added to the Album');
+    if (first) {
+      lightTap();
+      toast('Added to the Album');
+    }
     onClose();
   };
 

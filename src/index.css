@@ -13,9 +13,32 @@
   --color-indigo: #2f3e66;
   --color-indigo-soft: #e4e6ee;
   --color-matcha: #6b7a4b;
+  /* Fixed, never flipped by the evening palette: overlays on photos, the viewer. */
+  --color-sumi: #1b1916;
+  --color-shiro: #fbf8f1;
 
   --font-sans: 'Plus Jakarta Sans Variable', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --font-display: 'Fraunces Variable', Georgia, serif;
+}
+
+/*
+ * Evening palette: from 20:00 until the 04:00 reset, and whenever Android is in dark mode.
+ * Sumi-ink background, washi text, a softer indigo. Same names, so every screen follows.
+ */
+html.evening {
+  --color-washi: #1b1916;
+  --color-paper: #25221e;
+  --color-line: #3a352e;
+  --color-ink: #f1eadb;
+  --color-ink-soft: #cdc4b2;
+  --color-ink-faint: #9a917f;
+  --color-indigo: #8b95c0;
+  --color-indigo-soft: #2e3448;
+  --color-matcha: #a9b880;
+  color-scheme: dark;
+}
+html.evening .bg-white {
+  background-color: #2c2925;
 }
 
 html,

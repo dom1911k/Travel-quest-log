@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Check, Compass, MapPin, Plus, ShieldCheck } from 'lucide-react';
+import { Check, Compass, MapPin, Plus, Settings, ShieldCheck } from 'lucide-react';
 import type { Nav } from '../App';
 import { Button, Card, Screen } from '../components/ui';
 import { UpdateNotice } from '../components/Updates';
@@ -51,7 +51,15 @@ export function TodayScreen({ nav }: { nav: Nav }) {
   );
 
   return (
-    <Screen title={today.overridden ? today.label : cityName(today.city)} subtitle={subtitle} right={<CaptureButton className="mt-1" />}>
+    <Screen title={today.overridden ? today.label : cityName(today.city)} subtitle={subtitle} right={
+        <div className="mt-1 flex items-center gap-1">
+          <CaptureButton />
+          <button onClick={() => nav.open('settings')} aria-label="Settings" className="flex h-12 w-12 items-center justify-center rounded-full text-ink-soft active:bg-line/60">
+            <Settings size={23} />
+          </button>
+        </div>
+      }
+    >
       <UpdateNotice />
       {status && !requiredDone(status) && (
         <Card>

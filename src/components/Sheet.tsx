@@ -27,7 +27,7 @@ export function Sheet({ title, onClose, children }: { title: string; onClose: ()
   useBackClose(onClose);
 
   return (
-    <div className="fixed inset-0 z-40 flex items-end bg-ink/30 fade-in" onClick={onClose}>
+    <div className="fixed inset-0 z-40 flex items-end bg-sumi/40 fade-in" onClick={onClose}>
       <div
         className="pb-safe mx-auto max-h-[88vh] w-full max-w-xl overflow-y-auto rounded-t-3xl bg-paper px-4 pt-3"
         onClick={(e) => e.stopPropagation()}

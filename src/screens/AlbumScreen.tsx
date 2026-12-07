@@ -131,7 +131,7 @@ function DayView({ d, album, nav }: { d: AlbumDay; album: Album; nav: Nav }) {
         <button className="relative block w-full overflow-hidden rounded-2xl" onClick={() => open(big)}>
           <PhotoThumb path={big} className="aspect-[4/3] w-full" />
           {d.star && (
-            <span className="absolute top-2 left-2 flex items-center gap-1 rounded-full bg-ink/55 px-2 py-0.5 text-[12px] font-semibold text-paper">
+            <span className="absolute top-2 left-2 flex items-center gap-1 rounded-full bg-sumi/55 px-2 py-0.5 text-[12px] font-semibold text-shiro">
               <Star size={12} className="fill-[#e8c36a] text-[#e8c36a]" /> Photo of the day
             </span>
           )}

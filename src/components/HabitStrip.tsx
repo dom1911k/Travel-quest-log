@@ -5,6 +5,7 @@ import { Card } from './ui';
 import { Sheet } from './Sheet';
 import { PhotoPicker, PhotoThumb } from './Photo';
 import { openViewer } from './PhotoViewer';
+import { lightTap } from '../lib/haptics';
 import { updateDay, type DayRecord } from '../lib/db';
 import type { GuardState } from '../lib/guard';
 import { countdown } from '../lib/format';
@@ -22,6 +23,12 @@ function Mark({ on }: { on: boolean }) {
 export function HabitStrip({ info, rec, guard, now, nav }: { info: DayInfo; rec?: DayRecord; guard: GuardState | null; now: number; nav: Nav }) {
   const [photoOpen, setPhotoOpen] = useState(false);
   const set = (patch: Partial<DayRecord>) => void updateDay(info.day, patch);
+  // Ticking a habit (not unticking it) gets one light tap.
+  const tick = (key: 'moved' | 'journal' | 'laptopPacked') => {
+    const on = !rec?.[key];
+    if (on) lightTap();
+    set({ [key]: on });
+  };
   const sit = guard?.sit;
   const timer = guard?.timer;
 
@@ -49,13 +56,13 @@ export function HabitStrip({ info, rec, guard, now, nav }: { info: DayInfo; rec?
         )}
       </button>
 
-      <button className={row} onClick={() => set({ moved: !rec?.moved })}>
+      <button className={row} onClick={() => tick('moved')}>
         <Mark on={!!rec?.moved} />
         <span className="flex-1 text-[16px]">Moved 15 min</span>
       </button>
 
       <div className={row}>
-        <button className="flex flex-1 items-center gap-3 self-stretch text-left" onClick={() => set({ journal: !rec?.journal })}>
+        <button className="flex flex-1 items-center gap-3 self-stretch text-left" onClick={() => tick('journal')}>
           <Mark on={!!rec?.journal} />
           <span className="flex-1 text-[16px]">Journal page</span>
         </button>
@@ -65,7 +72,7 @@ export function HabitStrip({ info, rec, guard, now, nav }: { info: DayInfo; rec?
       </div>
 
       {!info.workday && (
-        <button className={row} onClick={() => set({ laptopPacked: !rec?.laptopPacked })}>
+        <button className={row} onClick={() => tick('laptopPacked')}>
           <Mark on={!!rec?.laptopPacked} />
           <span className="flex-1 text-[16px]">Laptop stayed packed</span>
         </button>

@@ -110,7 +110,7 @@ export function SettingsScreen({ nav }: { nav: Nav }) {
         : `${r.protected ? 'On' : 'Starts once Accessibility is on'}${waiting ? ` · ${waiting} change${waiting > 1 ? 's' : ''} waiting` : ''}`;
 
   return (
-    <Screen title="Settings">
+    <Screen title="Settings" onBack={nav.back}>
       <RowButton onClick={() => nav.open('city')}>
         <MapPinned size={22} className="text-indigo" />
         <span className="flex-1">

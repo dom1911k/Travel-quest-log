@@ -8,6 +8,7 @@ import { toast } from './Toast';
 import { db, getMeta, saveMoment } from '../lib/db';
 import { chapterKey } from '../lib/album';
 import { pickPhotos, takePhoto, type Shot } from '../lib/photos';
+import { lightTap } from '../lib/haptics';
 import { cityName, dayKey, type Collection } from '../lib/trip';
 import { useDayRecord, useToday, useTrip } from '../lib/useToday';
 
@@ -48,6 +49,7 @@ export function MomentSheet({ initial, collectionId, onClose }: { initial: Shot[
       questId: link.startsWith('q:') ? link.slice(2) : undefined,
       collectionId: link.startsWith('c:') ? link.slice(2) : undefined,
     });
+    lightTap();
     toast('Added to the Album');
     onClose();
   };

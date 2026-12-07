@@ -17,8 +17,8 @@ Quest data and the itinerary live in [`seed-quests.json`](seed-quests.json).
 | 2 | Today screen, seed import, Give me a day, quest list, quick-add, done with note and photo | ✅ |
 | 3 | jpdb WebView, escape protection, strict profile, souvenirs, trip log, weekly review, export | ✅ |
 | Round 2 · A | Latest start for the window, evening reminder, "instead" items open apps, solo or with Risa | ✅ |
-| Round 2 · B | Documenting the trip: gallery copies, moments, photo of the day, Album, collections, trip book | ✅ this build |
-| Round 2 · C | Polish: scroll position, remembered answers, tabs, haptics, evening palette | next |
+| Round 2 · B | Documenting the trip: gallery copies, moments, photo of the day, Album, collections, trip book | ✅ |
+| Round 2 · C | Polish: scroll position, remembered answers, tabs, haptics, evening palette | ✅ this build |
 
 ---
 
@@ -131,7 +131,7 @@ Never uninstall to update: that deletes the data.
 - **Strict device** (the Odin): chosen on first run (Guard setup) or under Guard rules. Every
   browser and every blocked app stays closed: no evening window, no emergency pass. Going back to
   the phone profile waits 24 hours.
-- **Log tab:** finished quests with their memory and photo, and journal-page photos, by day.
+- **Log tab** (now the **Album**, see part B): finished quests with their memory and photos, by day.
   **This week:** days with a sit, evening windows, emergency passes with their reasons, quests
   done, onsen and sento. No scores.
 - **Omiyage tab:** person, idea, kind, city, cost in yen, bought or not, optionally where; the
@@ -187,6 +187,23 @@ Never uninstall to update: that deletes the data.
 - **Trip book** (Settings → Export and import): a quiet photo book with a cover, a chapter per
   stay and the collections at the end. **Save as PDF** (the print dialog) or **Share** it as a
   zip (the page plus its images).
+
+## Round 2, part C: polish
+
+- **Tabs:** Today · Quests · Album · Omiyage. **Settings** is the gear at the top right of Today
+  (and still one tap from the block screen's "Edit this list"). Wherever this README says
+  "Settings → …", start from that gear.
+- **Back keeps your place:** returning from a quest, photo or collection to Quests, Album,
+  Omiyage or Collections lands where you were scrolled to.
+- **Give me a day remembers** today's answers (weather, energy, time, who) and shows the same
+  suggestions until you change an answer. Tomorrow's pick starts with today's weather filled in.
+- **Haptics:** one light tap when you tick a habit, save a moment or mark a quest done. Nowhere
+  else.
+- **Evening palette:** from 20:00 until the 04:00 reset, and whenever Android is in dark mode,
+  the app and the block screen switch to a warm dark theme (sumi-ink background, washi text,
+  muted indigo).
+- **"Added to the Album"** shows for two seconds after saving a moment or finishing a quest.
+- Friendlier empty screens, such as "Your first photo will start the Tokyo chapter."
 
 ## Testing on the Pixel
 
