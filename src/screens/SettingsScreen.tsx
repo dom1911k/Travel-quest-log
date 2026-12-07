@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Activity, ChevronRight, Flower2, ShieldCheck } from 'lucide-react';
 import type { Nav } from '../App';
 import { RowButton, Screen } from '../components/ui';
+import { UpdateCard } from '../components/Updates';
 import { Guard } from '../lib/guard';
 import { useGuardStatus } from '../lib/useGuardStatus';
 
@@ -40,6 +41,7 @@ export function SettingsScreen({ nav }: { nav: Nav }) {
         </span>
         <ChevronRight size={20} className="text-ink-faint" />
       </RowButton>
+      <UpdateCard />
       {status && (
         <p className="px-1 pt-2 text-[13px] text-ink-faint">
           Japan Quest {status.version} · {status.device} · SDK {status.sdk}

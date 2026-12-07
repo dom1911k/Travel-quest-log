@@ -59,8 +59,17 @@ Keep the keystore and password in your password manager. Never commit the keysto
 
 (Or push a tag: `git tag v0.0.2 && git push origin v0.0.2`.)
 
-> Once the guard is active (milestone 1), Chrome is blocked: download updates through the
-> emergency pass, or ask for an in-app updater.
+## Updating on the phone
+
+You only download the APK by hand once. After that, updates come from inside the app, with no
+browser needed (browsers will be blocked):
+
+- Once a day, when online, **Today** shows a quiet card if a newer release exists → **Update**.
+- Any time: **Settings → App updates → Check**.
+
+The first time, Android asks you to allow Japan Quest to install apps (“Allow from this source”).
+Android shows its own install screen; tap **Update** there. Data and guard settings are kept.
+Never uninstall to update: that deletes the data.
 
 ---
 

@@ -1,6 +1,7 @@
 import { Activity, ShieldCheck } from 'lucide-react';
 import type { Nav } from '../App';
 import { Button, Card, Screen } from '../components/ui';
+import { UpdateNotice } from '../components/Updates';
 import { permissions, requiredDone, useGuardStatus } from '../lib/useGuardStatus';
 
 const DATE = new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
@@ -12,6 +13,7 @@ export function TodayScreen({ nav }: { nav: Nav }) {
 
   return (
     <Screen title="Today" subtitle={DATE.format(new Date())}>
+      <UpdateNotice />
       <Card>
         <div className="flex items-start gap-3">
           <ShieldCheck size={24} className={status && requiredDone(status) ? 'text-matcha' : 'text-ink-faint'} />
