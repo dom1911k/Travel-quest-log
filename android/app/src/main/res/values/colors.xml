@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="washi">#F4EFE4</color>
+    <color name="ink">#22201C</color>
+    <color name="indigo">#2F3E66</color>
+    <color name="colorPrimary">#2F3E66</color>
+    <color name="colorPrimaryDark">#22201C</color>
+    <color name="colorAccent">#2F3E66</color>
+</resources>

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A plain torii in ink indigo, inside the adaptive-icon safe zone. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path android:fillColor="#2F3E66" android:pathData="M24,33 Q54,41 84,33 L82.5,40 Q54,46 25.5,40 Z" />
+    <path android:fillColor="#2F3E66" android:pathData="M31,50 L77,50 L77,55 L31,55 Z" />
+    <path android:fillColor="#2F3E66" android:pathData="M52,42.5 L56,42.5 L56,50 L52,50 Z" />
+    <path android:fillColor="#2F3E66" android:pathData="M37,42 L43,42.6 L44.5,82 L35,82 Z" />
+    <path android:fillColor="#2F3E66" android:pathData="M65,42.6 L71,42 L73,82 L63.5,82 Z" />
+</vector>

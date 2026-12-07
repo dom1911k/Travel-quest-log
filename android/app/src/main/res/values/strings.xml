@@ -1,0 +1,9 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Japan Quest</string>
+    <string name="title_activity_main">Japan Quest</string>
+    <string name="package_name">io.github.dom1911k.japanquest</string>
+    <string name="custom_url_scheme">io.github.dom1911k.japanquest</string>
+    <string name="accessibility_description">Japan Quest watches which app is in front so it can show its calm block screen over the apps you chose to lock. It reads nothing else and sends nothing anywhere. If you turn this off, nothing is blocked.</string>
+    <string name="admin_description">Keeps Japan Quest from being uninstalled on impulse. Use "Release the guard" in the app to remove it after a 24-hour wait.</string>
+</resources>

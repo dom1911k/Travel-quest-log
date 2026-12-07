@@ -1,0 +1,61 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/plus-jakarta-sans';
+@import '@fontsource-variable/fraunces';
+
+/* Calm, warm, paper-like: washi background, ink text, one muted indigo accent. */
+@theme {
+  --color-washi: #f4efe4;
+  --color-paper: #fbf8f1;
+  --color-line: #e2d9c7;
+  --color-ink: #22201c;
+  --color-ink-soft: #5b554b;
+  --color-ink-faint: #8a8376;
+  --color-indigo: #2f3e66;
+  --color-indigo-soft: #e4e6ee;
+  --color-matcha: #6b7a4b;
+
+  --font-sans: 'Plus Jakarta Sans Variable', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-display: 'Fraunces Variable', Georgia, serif;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior: none;
+  @apply bg-washi text-ink antialiased;
+  font-family: var(--font-sans);
+  font-weight: 450;
+}
+
+h1,
+h2,
+h3 {
+  font-family: var(--font-display);
+  font-weight: 560;
+  letter-spacing: -0.01em;
+}
+
+.fade-in {
+  animation: fade-in 180ms ease-out;
+}
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.pt-safe {
+  padding-top: max(env(safe-area-inset-top), 12px);
+}
+.pb-safe {
+  padding-bottom: env(safe-area-inset-bottom);
+}
