@@ -154,6 +154,7 @@ object Changes {
         .put("domains", JSONArray(r.domains.sorted()))
         .put("eveningStartMin", r.eveningStartMin)
         .put("windowMinutes", r.windowMinutes)
+        .put("windowLatestStartMin", r.latestStartMin)
         .put("sitThresholdMin", r.sitThresholdMin)
         .put("profile", r.profile)
 }

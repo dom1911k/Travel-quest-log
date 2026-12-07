@@ -93,7 +93,7 @@ describe('durationMinutes', () => {
 });
 
 describe('Give me a day', () => {
-  const dry: Answers = { weather: 'dry', energy: 'medium', time: 'half' };
+  const dry: Answers = { weather: 'dry', energy: 'medium', time: 'half', who: 'solo' };
   const ctx = { day: '2026-12-15', cities: ['kagoshima'], carDay: false };
 
   it('respects carOnly, date hints, weather, energy and time', () => {
@@ -198,7 +198,47 @@ describe('give me a day for another city', () => {
     const shonan = visitContext(trip, '2026-12-07', 'shonan');
     const quests = mergeQuests([], (seed as Seed).quests!, 0).quests;
     const shirasu = quests.find((q) => q.id === 'sho-shirasu')!;
-    expect(fits(shirasu, shonan, { weather: 'dry', energy: 'high', time: 'full' })).toBe(true);
-    expect(fits(shirasu, { ...shonan, day: '2027-01-01', until: undefined }, { weather: 'dry', energy: 'high', time: 'full' })).toBe(false);
+    expect(fits(shirasu, shonan, { weather: 'dry', energy: 'high', time: 'full', who: 'risa' })).toBe(true);
+    expect(fits(shirasu, { ...shonan, day: '2027-01-01', until: undefined }, { weather: 'dry', energy: 'high', time: 'full', who: 'risa' })).toBe(false);
   });
 });
+
+describe('solo or with Risa', () => {
+  const ctx = { day: '2026-12-15', cities: ['kagoshima'], carDay: false };
+  const a = (who: 'solo' | 'risa'): Answers => ({ weather: 'dry', energy: 'high', time: 'full', who });
+  it('either always fits; solo and risa only their own answer', () => {
+    expect(fits(q({ with: 'either' }), ctx, a('risa'))).toBe(true);
+    expect(fits(q({}), ctx, a('solo'))).toBe(true);
+    expect(fits(q({ with: 'solo' }), ctx, a('risa'))).toBe(false);
+    expect(fits(q({ with: 'solo' }), ctx, a('solo'))).toBe(true);
+    expect(fits(q({ with: 'risa' }), ctx, a('solo'))).toBe(false);
+  });
+  it('suggest never offers a solo quest for a day with Risa', () => {
+    const quests = mergeQuests([], (seed as Seed).quests!, 0).quests;
+    for (let i = 0; i < 30; i++) {
+      for (const s of suggest(quests, ctx, a('risa'))) expect(s.with).not.toBe('solo');
+      for (const s of suggest(quests, ctx, a('solo'))) expect(s.with).not.toBe('risa');
+    }
+  });
+});
+
+describe('seed v2', () => {
+  it('merges over v1 data without touching statuses, notes, photos or your own "with"', () => {
+    const v1: Quest[] = [
+      q({ id: 'kag-kurobuta', title: 'Kurobuta', status: 'done', doneAt: 5, note: 'so good', photo: 'photos/a.jpg' }),
+      q({ id: 'kag-shochu', title: 'Shochu', status: 'skipped' }),
+      q({ id: 'kag-ramen', title: 'Ramen', with: 'risa', withSetByUser: true }),
+      q({ id: 'my-1', title: 'Mine', source: 'user' }),
+    ];
+    const r = mergeQuests(v1, (seed as Seed).quests!, 9);
+    const by = (id: string) => r.quests.find((x) => x.id === id)!;
+    expect(by('kag-kurobuta')).toMatchObject({ status: 'done', doneAt: 5, note: 'so good', photo: 'photos/a.jpg', with: 'risa' });
+    expect(by('kag-shochu')).toMatchObject({ status: 'skipped', with: 'solo' });
+    expect(by('kag-ramen').with).toBe('risa'); // the seed says either, you said risa
+    expect(by('my-1').title).toBe('Mine');
+    expect(by('tok-photo-signs')).toMatchObject({ category: 'photo', status: 'open', with: 'solo' });
+    expect(r.quests.length).toBe(65 + 1);
+    expect((seed as Seed).collections?.map((c) => c.id)).toContain('col-baths');
+  });
+});
+

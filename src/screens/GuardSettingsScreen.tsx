@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react';
-import { Plus, X } from 'lucide-react';
+import { AppWindow, Plus, X } from 'lucide-react';
 import type { Nav } from '../App';
 import { DelayedNotice, PendingList } from '../components/PendingList';
 import { Button, Card, Screen } from '../components/ui';
-import { Guard, type PendingChange, type Profile } from '../lib/guard';
+import { Sheet } from '../components/Sheet';
+import { AppPicker } from '../components/AppPicker';
+import { Guard, type InstalledApp, type InsteadItem, type PendingChange, type Profile } from '../lib/guard';
 import { hhmm, parseHhmm } from '../lib/format';
-import { useRules } from '../lib/useRules';
+import { useAppLabels, useRules } from '../lib/useRules';
 
 const THRESHOLDS = [10, 15, 20, 30];
 export const STRICT_QUESTION =
@@ -16,13 +18,16 @@ interface Draft {
   windowMinutes: number;
   sitThresholdMin: number;
   profile: Profile;
-  instead: string[];
+  instead: InsteadItem[];
 }
 
 export function GuardSettingsScreen({ nav }: { nav: Nav }) {
   const { r, setR } = useRules();
   const [s, setS] = useState<Draft | null>(null);
   const [start, setStart] = useState('18:00');
+  const [latest, setLatest] = useState('22:30');
+  const [linking, setLinking] = useState<number | null>(null);
+  const labels = useAppLabels();
   const [item, setItem] = useState('');
   const [dirty, setDirty] = useState(false);
   const [delayed, setDelayed] = useState<PendingChange[]>();
@@ -31,6 +36,7 @@ export function GuardSettingsScreen({ nav }: { nav: Nav }) {
     if (!r || dirty) return;
     setS({ windowMinutes: r.rules.windowMinutes, sitThresholdMin: r.rules.sitThresholdMin, profile: r.rules.profile, instead: r.instead });
     setStart(hhmm(r.rules.eveningStartMin));
+    setLatest(hhmm(r.rules.windowLatestStartMin));
   }, [r, dirty]);
 
   if (!s || !r) return <Screen title="Guard rules" onBack={nav.back}>{null}</Screen>;
@@ -43,19 +49,25 @@ export function GuardSettingsScreen({ nav }: { nav: Nav }) {
   const addItem = () => {
     const v = item.trim();
     if (!v) return;
-    change({ instead: [...s.instead, v] });
+    change({ instead: [...s.instead, { text: v }] });
     setItem('');
   };
 
   const startMin = parseHhmm(start);
+  const latestMin = parseHhmm(latest);
+  // Apps the guard blocks (now or once the wait is over) can't be linked.
+  const blocked = new Set([...r.current.blocked, ...r.rules.blocked]);
+  const hide = (a: InstalledApp) => blocked.has(a.pkg) || (s.profile === 'strict' && a.browser);
+  const link = (i: number, pkg?: string) => change({ instead: s.instead.map((x, j) => (j === i ? { text: x.text, pkg } : x)) });
 
   const save = async () => {
-    if (startMin === null) return;
+    if (startMin === null || latestMin === null) return;
     if (s.profile === 'strict' && r.current.profile !== 'strict' && r.protected && !confirm(STRICT_QUESTION)) return;
     await Guard.setInstead({ instead: s.instead });
     const res = await Guard.setRules({
       eveningStartMin: startMin,
       windowMinutes: s.windowMinutes,
+      windowLatestStartMin: latestMin,
       sitThresholdMin: s.sitThresholdMin,
       profile: s.profile,
     });
@@ -72,11 +84,11 @@ export function GuardSettingsScreen({ nav }: { nav: Nav }) {
   return (
     <Screen
       title="Guard rules"
-      subtitle={r.protected ? 'Stricter changes apply at once. Looser ones (earlier, longer, lower, back to the phone profile) wait 24 hours.' : undefined}
+      subtitle={r.protected ? 'Stricter changes apply at once. Looser ones (earlier, later, longer, lower, back to the phone profile) wait 24 hours.' : undefined}
       onBack={nav.back}
     >
       <DelayedNotice delayed={delayed} />
-      <PendingList r={r} setR={setR} kinds={['EVENING_START', 'WINDOW_MINUTES', 'SIT_THRESHOLD', 'PROFILE']} />
+      <PendingList r={r} setR={setR} kinds={['EVENING_START', 'WINDOW_MINUTES', 'LATEST_START', 'SIT_THRESHOLD', 'PROFILE']} />
 
       <Card>
         <h3 className="text-[17px]">This device</h3>
@@ -107,6 +119,22 @@ export function GuardSettingsScreen({ nav }: { nav: Nav }) {
           value={start}
           onChange={(e) => {
             setStart(e.target.value);
+            setDirty(true);
+          }}
+          className="mt-3 min-h-12 rounded-xl border border-line bg-white px-3 text-[18px] tabular-nums outline-none focus:border-indigo/50"
+        />
+      </Card>
+
+      <Card>
+        <h3 className="text-[17px]">Last chance to start it</h3>
+        <p className="mt-0.5 text-[15px] text-ink-soft">
+          After this the window can't be started until tomorrow evening. One you started earlier still runs to its end.
+        </p>
+        <input
+          type="time"
+          value={latest}
+          onChange={(e) => {
+            setLatest(e.target.value);
             setDirty(true);
           }}
           className="mt-3 min-h-12 rounded-xl border border-line bg-white px-3 text-[18px] tabular-nums outline-none focus:border-indigo/50"
@@ -147,13 +175,25 @@ export function GuardSettingsScreen({ nav }: { nav: Nav }) {
 
       <Card>
         <h3 className="text-[17px]">“Instead, maybe”</h3>
-        <p className="mt-0.5 text-[15px] text-ink-soft">Shown on the block screen. Tapping one takes you to the home screen.</p>
+        <p className="mt-0.5 text-[15px] text-ink-soft">
+          Shown on the block screen. Tapping one opens its app if you linked one, otherwise the home screen.
+        </p>
         <ul className="mt-3 divide-y divide-line">
           {s.instead.map((v, i) => (
-            <li key={`${v}-${i}`} className="flex min-h-12 items-center gap-2">
-              <span className="flex-1 text-[16px]">{v}</span>
+            <li key={`${v.text}-${i}`} className="flex min-h-12 items-center gap-2">
+              <span className="min-w-0 flex-1">
+                <span className="block text-[16px]">{v.text}</span>
+                {v.pkg && <span className="block text-[13px] text-indigo">opens {labels(v.pkg)}</span>}
+              </span>
               <button
-                aria-label={`Remove ${v}`}
+                aria-label={`Link ${v.text} to an app`}
+                onClick={() => setLinking(i)}
+                className={`flex h-10 w-10 items-center justify-center rounded-full active:bg-line/60 ${v.pkg ? 'text-indigo' : 'text-ink-faint'}`}
+              >
+                <AppWindow size={18} />
+              </button>
+              <button
+                aria-label={`Remove ${v.text}`}
                 onClick={() => change({ instead: s.instead.filter((_, j) => j !== i) })}
                 className="flex h-10 w-10 items-center justify-center rounded-full text-ink-faint active:bg-line/60"
               >
@@ -176,9 +216,36 @@ export function GuardSettingsScreen({ nav }: { nav: Nav }) {
         </div>
       </Card>
 
+      {linking !== null && s.instead[linking] && (
+        <Sheet title={`“${s.instead[linking].text}” opens…`} onClose={() => setLinking(null)}>
+          {s.instead[linking].pkg && (
+            <Button
+              kind="quiet"
+              className="mb-2 w-full"
+              onClick={() => {
+                link(linking);
+                setLinking(null);
+              }}
+            >
+              No app, just the home screen
+            </Button>
+          )}
+          <p className="mb-2 text-[14px] text-ink-soft">Blocked apps aren't in the list.</p>
+          <AppPicker
+            selected={new Set(s.instead[linking].pkg ? [s.instead[linking].pkg!] : [])}
+            hide={hide}
+            onToggle={(pkg) => {
+              link(linking, pkg);
+              setLinking(null);
+            }}
+          />
+          <div className="h-4" />
+        </Sheet>
+      )}
+
       <div className="h-20" />
       <div className="fixed inset-x-0 mx-auto max-w-xl px-4 pb-3" style={{ bottom: 'calc(4rem + env(safe-area-inset-bottom))' }}>
-        <Button className="w-full shadow-sm" disabled={!dirty || startMin === null} onClick={() => void save()}>
+        <Button className="w-full shadow-sm" disabled={!dirty || startMin === null || latestMin === null} onClick={() => void save()}>
           Save
         </Button>
       </div>

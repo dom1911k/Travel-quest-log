@@ -33,8 +33,8 @@ class GuardRulesTest {
         assertEquals(1 * min, GuardRules.passWaitMs(0, 4))
     }
 
-    private fun window(now: Long, sat: Boolean, day: String? = null, started: Long = 0, zone: ZoneId = tokyo) =
-        GuardRules.window(now, zone, sat, 18 * 60, 15, day, started)
+    private fun window(now: Long, sat: Boolean, day: String? = null, started: Long = 0, zone: ZoneId = tokyo, latest: Int = 22 * 60 + 30) =
+        GuardRules.window(now, zone, sat, 18 * 60, 15, latest, day, started)
 
     @Test
     fun windowNeedsTheSitThenTheEvening() {
@@ -42,8 +42,30 @@ class GuardRulesTest {
         assertEquals(WindowState.TOO_EARLY, window(ms(tokyo, 10, 17, 59), sat = true).state)
         assertEquals(ms(tokyo, 10, 18), window(ms(tokyo, 10, 9), sat = true).opensAt)
         assertEquals(WindowState.AVAILABLE, window(ms(tokyo, 10, 18), sat = true).state)
-        // After midnight it is still the same guard day: still available.
-        assertEquals(WindowState.AVAILABLE, window(ms(tokyo, 11, 1), sat = true).state)
+        // After midnight it is still the same guard day: available if the latest start is later.
+        assertEquals(WindowState.AVAILABLE, window(ms(tokyo, 11, 1), sat = true, latest = 2 * 60).state)
+    }
+
+    @Test
+    fun afterTheLatestStartItWaitsForTomorrow() {
+        assertEquals(WindowState.AVAILABLE, window(ms(tokyo, 10, 22, 29), sat = true).state)
+        val late = window(ms(tokyo, 10, 22, 30), sat = true)
+        assertEquals(WindowState.TOO_LATE, late.state)
+        assertEquals(ms(tokyo, 10, 22, 30), late.latestAt)
+        // Too late wins over a missing sit: a sit wouldn't open anything any more.
+        assertEquals(WindowState.TOO_LATE, window(ms(tokyo, 11, 1), sat = false).state)
+        // The next guard day starts fresh at 04:00.
+        assertEquals(WindowState.NEEDS_SIT, window(ms(tokyo, 11, 4), sat = false).state)
+        assertEquals(WindowState.AVAILABLE, window(ms(tokyo, 11, 18), sat = true).state)
+    }
+
+    @Test
+    fun aWindowStartedBeforeTheCutoffRunsInFull() {
+        val start = ms(tokyo, 10, 22, 25)
+        val w = window(ms(tokyo, 10, 22, 35), sat = true, day = "2026-12-10", started = start)
+        assertEquals(WindowState.ACTIVE, w.state)
+        assertEquals(start + 15 * min, w.endsAt)
+        assertEquals(WindowState.USED, window(ms(tokyo, 10, 22, 41), sat = true, day = "2026-12-10", started = start).state)
     }
 
     @Test

@@ -274,6 +274,7 @@ class BlockActivity : AppCompatActivity() {
             GuardRules.WindowState.AVAILABLE -> "Your $minutes minutes are ready when you are."
             GuardRules.WindowState.ACTIVE -> "Your $minutes minutes are running."
             GuardRules.WindowState.USED -> "You've had today's $minutes minutes. A new day starts at 04:00."
+            GuardRules.WindowState.TOO_LATE -> "The window closes for starting at ${timeOf(s.window.latestAt)}. Tomorrow evening it's back."
             GuardRules.WindowState.STRICT -> "On this device it stays closed. That's what this device is for."
         }
     }
@@ -302,9 +303,18 @@ class BlockActivity : AppCompatActivity() {
         val c = card()
         c.add(text("INSTEAD, MAYBE", 12f, INK_FAINT, bold = true).apply { letterSpacing = 0.08f }, bottom = 10)
         val flow = FlowLayout(this, dp(8))
-        for (item in GuardPrefs(this).instead) {
-            flow.addView(chip(item) {
-                if (item.contains("quest", ignoreCase = true)) openMain("today") else goHome()
+        val prefs = GuardPrefs(this)
+        for (item in prefs.instead) {
+            flow.addView(chip(item.text) {
+                // A linked app opens, unless it has been blocked since or is gone.
+                val app = item.pkg?.takeIf {
+                    it != packageName && packageManager.getLaunchIntentForPackage(it) != null && !Blocklist.isBlocked(this, it, prefs)
+                }
+                when {
+                    app != null -> openPackage(app)
+                    item.text.contains("quest", ignoreCase = true) -> openMain("today")
+                    else -> goHome()
+                }
             })
         }
         c.add(flow, bottom = 6)

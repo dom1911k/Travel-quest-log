@@ -105,6 +105,18 @@
             </intent-filter>
         </receiver>
 
+        <!-- The evening reminder's alarm; set again after a reboot, an update or a time zone change. -->
+        <receiver
+            android:name=".guard.ReminderReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
+        </receiver>
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"
@@ -134,6 +146,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Evening reminder: set its alarm again after a reboot. -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- Optional: lets the block screen appear even if Android delays activity starts. -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
 </manifest>

@@ -125,4 +125,23 @@ class ChangeRulesTest {
         assertTrue(waiting.isEmpty())
         assertTrue(ChangeRules.due(pending, day - 1).first.isEmpty())
     }
+
+    @Test
+    fun anEarlierLatestStartAppliesAtOnceALaterOneWaits() {
+        val (now, delayed) = ChangeRules.split(base, base.copy(latestStartMin = 21 * 60 + 30))
+        assertTrue(delayed.isEmpty())
+        assertEquals(21 * 60 + 30, now.latestStartMin)
+
+        val (kept, wait) = ChangeRules.split(base, base.copy(latestStartMin = 23 * 60 + 30))
+        assertEquals(22 * 60 + 30, kept.latestStartMin)
+        assertEquals(listOf(Change(Kind.LATEST_START, number = 23 * 60 + 30)), wait)
+        // After midnight is later, not earlier.
+        assertEquals(1, ChangeRules.split(base, base.copy(latestStartMin = 30)).second.size)
+
+        val pending = ChangeRules.reconcile(emptyList(), base.copy(latestStartMin = 23 * 60 + 30), wait, 0, id)
+        assertEquals(day, pending.single().dueAt)
+        assertEquals(23 * 60 + 30, ChangeRules.target(kept, pending).latestStartMin)
+        // Asking for an earlier time again drops the waiting later one.
+        assertTrue(ChangeRules.reconcile(pending, base, emptyList(), 10, id).isEmpty())
+    }
 }

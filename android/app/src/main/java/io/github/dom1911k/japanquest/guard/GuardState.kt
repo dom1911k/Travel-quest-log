@@ -85,7 +85,7 @@ object GuardState {
     fun window(ctx: Context, sat: Boolean, now: Long = System.currentTimeMillis()): GuardRules.Window {
         val p = GuardPrefs(ctx)
         if (p.strict) return GuardRules.Window(GuardRules.WindowState.STRICT)
-        return GuardRules.window(now, zone(), sat, p.eveningStartMin, p.windowMinutes, p.windowDay, p.windowStartedAt)
+        return GuardRules.window(now, zone(), sat, p.eveningStartMin, p.windowMinutes, p.windowLatestStartMin, p.windowDay, p.windowStartedAt)
     }
 
     /** Fast path for the accessibility service: no usage query (an ACTIVE window doesn't depend on the sit). */

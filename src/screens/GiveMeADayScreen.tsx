@@ -16,6 +16,7 @@ const QUESTIONS: { key: keyof Answers; label: string; options: { v: string; labe
   { key: 'weather', label: 'Weather', options: [{ v: 'dry', label: 'Dry' }, { v: 'rain', label: 'Rain' }] },
   { key: 'energy', label: 'Energy', options: [{ v: 'low', label: 'Low' }, { v: 'medium', label: 'Medium' }, { v: 'high', label: 'High' }] },
   { key: 'time', label: 'Time', options: [{ v: '1h', label: '~1 hour' }, { v: 'half', label: 'Half day' }, { v: 'full', label: 'Full day' }] },
+  { key: 'who', label: 'Who', options: [{ v: 'solo', label: 'Just me' }, { v: 'risa', label: 'With Risa' }] },
 ];
 
 export function GiveMeADayScreen({ nav, forTomorrow = false }: { nav: Nav; forTomorrow?: boolean }) {
@@ -34,8 +35,8 @@ export function GiveMeADayScreen({ nav, forTomorrow = false }: { nav: Nav; forTo
   const [seen, setSeen] = useState<Set<string>>(new Set());
   const [shuffles, setShuffles] = useState(0);
 
-  const complete = a.weather && a.energy && a.time ? (a as Answers) : null;
-  const answersKey = complete ? `${complete.weather}/${complete.energy}/${complete.time}` : '';
+  const complete = a.weather && a.energy && a.time && a.who ? (a as Answers) : null;
+  const answersKey = complete ? `${complete.weather}/${complete.energy}/${complete.time}/${complete.who}` : '';
   const ctx = useMemo<DayContext | null>(() => {
     if (!info) return null;
     if (city && trip && !info.cities.includes(city)) return visitContext(trip, info.day, city);

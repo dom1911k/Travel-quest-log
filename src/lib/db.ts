@@ -1,6 +1,6 @@
 import Dexie, { type EntityTable } from 'dexie';
 import seedJson from '../../seed-quests.json';
-import { addDays, dayKey, mergeQuests, tripFromSeed, type Category, type Quest, type Seed, type Trip } from './trip';
+import { addDays, dayKey, mergeQuests, tripFromSeed, type Category, type Quest, type Seed, type Trip, type With } from './trip';
 import type { Omiyage } from './journal';
 import type { Backup } from './backup';
 
@@ -60,6 +60,7 @@ export async function importSeed(seed: Seed): Promise<{ added: number; updated: 
     const r = mergeQuests(current, seed.quests ?? []);
     await db.quests.bulkPut(r.quests);
     await setMeta('trip', tripFromSeed(seed, await getMeta<Trip | undefined>('trip', undefined)));
+    if (seed.collections) await setMeta('collections', seed.collections);
     return { added: r.added, updated: r.updated };
   });
 }
@@ -91,7 +92,10 @@ export async function markDone(id: string, note?: string, photo?: string) {
 export const reopen = (id: string) => db.quests.update(id, { status: 'open', doneAt: undefined });
 export const skip = (id: string) => db.quests.update(id, { status: 'skipped' });
 
-export async function quickAdd(o: { title: string; category: Category; city: string; link?: string; duration?: string }): Promise<string> {
+/** Your own "who": a later seed update leaves it alone. */
+export const setWith = (id: string, w: With) => db.quests.update(id, { with: w, withSetByUser: true });
+
+export async function quickAdd(o: { title: string; category: Category; city: string; link?: string; duration?: string; with?: With }): Promise<string> {
   const id = `my-${Date.now().toString(36)}`;
   const link = o.link?.trim();
   const isUrl = !!link && /^https?:\/\//i.test(link);
@@ -103,6 +107,7 @@ export async function quickAdd(o: { title: string; category: Category; city: str
     mapsUrl: isUrl ? link : undefined,
     mapsQuery: link && !isUrl ? link : undefined,
     duration: o.duration,
+    with: o.with && o.with !== 'either' ? o.with : undefined,
     status: 'open',
     source: 'user',
     addedAt: Date.now(),

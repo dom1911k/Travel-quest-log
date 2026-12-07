@@ -1,5 +1,5 @@
-import { Bath, Check, Compass, Landmark, MapPin, Mountain, ShoppingBag, UtensilsCrossed, type LucideIcon } from 'lucide-react';
-import { cityName, type Category, type Quest } from '../lib/trip';
+import { Bath, Camera, Check, Compass, Landmark, MapPin, Mountain, ShoppingBag, UtensilsCrossed, type LucideIcon } from 'lucide-react';
+import { cityName, WITH_LABEL, type Category, type Quest, type With } from '../lib/trip';
 
 export const CATEGORY_ICON: Record<Category, LucideIcon> = {
   food: UtensilsCrossed,
@@ -7,6 +7,7 @@ export const CATEGORY_ICON: Record<Category, LucideIcon> = {
   nature: Mountain,
   onsen: Bath,
   temples: Landmark,
+  photo: Camera,
   wildcard: Compass,
   other: MapPin,
 };
@@ -24,6 +25,8 @@ export function questChips(q: Quest, showCity = false): string[] {
   if (q.weather === 'dry') chips.push('needs dry weather');
   if (q.carOnly) chips.push('car day');
   if (q.dateHint) chips.push(q.dateHint.replace('..', ' – '));
+  if (q.with === 'solo') chips.push('just me');
+  if (q.with === 'risa') chips.push('with Risa');
   return chips;
 }
 
@@ -56,5 +59,24 @@ export function QuestCard({ q, why = false, showCity = false, onClick }: { q: Qu
     </button>
   ) : (
     body
+  );
+}
+
+/** Either / Just me / With Risa. */
+export function WithPicker({ value, onChange }: { value: With; onChange: (w: With) => void }) {
+  return (
+    <div className="flex gap-2">
+      {(['either', 'solo', 'risa'] as With[]).map((w) => (
+        <button
+          key={w}
+          onClick={() => onChange(w)}
+          className={`min-h-10 flex-1 rounded-full border px-3 text-[14px] font-semibold ${
+            value === w ? 'border-indigo bg-indigo-soft text-indigo' : 'border-line text-ink-soft'
+          }`}
+        >
+          {WITH_LABEL[w]}
+        </button>
+      ))}
+    </div>
   );
 }

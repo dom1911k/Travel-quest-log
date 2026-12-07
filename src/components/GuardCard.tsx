@@ -48,6 +48,7 @@ export function WindowCard({ state, setState, refresh, now, nav }: {
                 AVAILABLE: 'Ready when you are. It runs from the moment you start it.',
                 ACTIVE: 'Running. Blocked apps are open until it ends.',
                 USED: 'Used today. A new day starts at 04:00.',
+                TOO_LATE: `The window closes for starting at ${clock(w.latestAt, false)}. Tomorrow evening it's back.`,
                 STRICT: 'This is the strict device: no evening window here.',
               }[w.state]
             }

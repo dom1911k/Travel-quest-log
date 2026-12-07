@@ -111,7 +111,13 @@ export interface ExitRow {
   process: string;
 }
 
-export type WindowState = 'NEEDS_SIT' | 'TOO_EARLY' | 'AVAILABLE' | 'ACTIVE' | 'USED' | 'STRICT';
+export type WindowState = 'NEEDS_SIT' | 'TOO_EARLY' | 'AVAILABLE' | 'ACTIVE' | 'USED' | 'TOO_LATE' | 'STRICT';
+
+/** An "Instead, maybe" item; `pkg` links it to an app that isn't blocked. */
+export interface InsteadItem {
+  text: string;
+  pkg?: string;
+}
 
 export type Profile = 'phone' | 'strict';
 
@@ -122,11 +128,13 @@ export interface Rules {
   domains: string[];
   eveningStartMin: number;
   windowMinutes: number;
+  /** After this (minutes after midnight) the window can't be started until the next guard day. */
+  windowLatestStartMin: number;
   sitThresholdMin: number;
   profile: Profile;
 }
 
-export type PendingKind = 'UNBLOCK' | 'ADD_MEDITATION' | 'ADD_DOMAIN' | 'EVENING_START' | 'WINDOW_MINUTES' | 'SIT_THRESHOLD' | 'PROFILE' | 'RELEASE';
+export type PendingKind = 'UNBLOCK' | 'ADD_MEDITATION' | 'ADD_DOMAIN' | 'EVENING_START' | 'WINDOW_MINUTES' | 'LATEST_START' | 'SIT_THRESHOLD' | 'PROFILE' | 'RELEASE';
 
 export interface PendingChange {
   id: string;
@@ -147,7 +155,7 @@ export interface RulesState {
   protected: boolean;
   released: boolean;
   profileChosen: boolean;
-  instead: string[];
+  instead: InsteadItem[];
   meditationIsDefault: boolean;
   deviceAdmin: boolean;
   /** From setRules: the changes this call had to put on the 24-hour wait. */
@@ -164,7 +172,7 @@ export interface GuardState {
   now: number;
   day: string;
   sit: { sat: boolean; method: 'auto' | 'timer' | 'manual' | null; detail: string | null; autoMs: number; thresholdMs: number };
-  window: { state: WindowState; endsAt: number; opensAt: number; minutes: number };
+  window: { state: WindowState; endsAt: number; opensAt: number; latestAt: number; minutes: number };
   passesToday: number;
   nextWaitMs: number;
   timer: TimerState;
@@ -187,7 +195,26 @@ export interface NativeExport {
 }
 
 /** Pages the native side can ask for (block screen links, timer notification). */
-export type NativePage = 'sit' | 'guardSettings' | 'today';
+export type NativePage = 'sit' | 'guardSettings' | 'today' | 'evening';
+
+/** The evening reminder: not a guard rule, changes apply at once. */
+export interface ReminderSettings {
+  on: boolean;
+  /** Minutes after midnight, default 21:00. */
+  minute: number;
+  notificationsAllowed: boolean;
+}
+
+/** What the reminder needs to know about today (mirrored to the native side). */
+export interface ReminderState {
+  day: string;
+  journal: boolean;
+  picked: boolean;
+  photos: number;
+  starred: boolean;
+  tripStart: string;
+  tripEnd: string;
+}
 
 interface GuardPlugin {
   getStatus(): Promise<GuardStatus>;
@@ -198,7 +225,10 @@ interface GuardPlugin {
   cancelPending(o: { id: string }): Promise<RulesState>;
   releaseGuard(): Promise<RulesState>;
   armGuard(): Promise<RulesState>;
-  setInstead(o: { instead: string[] }): Promise<RulesState>;
+  setInstead(o: { instead: InsteadItem[] }): Promise<RulesState>;
+  getReminder(): Promise<ReminderSettings>;
+  setReminder(o: { on?: boolean; minute?: number }): Promise<ReminderSettings>;
+  setReminderState(o: ReminderState): Promise<void>;
   openWebApp(o?: { url?: string; builtin?: boolean }): Promise<void>;
   exportNative(): Promise<NativeExport>;
   importNative(o: { data: NativeExport }): Promise<{ logAdded: number; delayed: number }>;
@@ -266,6 +296,14 @@ const webStub: GuardPlugin = {
     stub.instead = instead;
     return stubRules();
   },
+  async getReminder() {
+    return { ...stub.reminder };
+  },
+  async setReminder(o) {
+    stub.reminder = { ...stub.reminder, ...o };
+    return { ...stub.reminder };
+  },
+  async setReminderState() {},
   async openWebApp() {
     window.open('https://jpdb.io', '_blank');
   },
@@ -346,11 +384,13 @@ const stub = {
     domains: ['jpdb.io'],
     eveningStartMin: 18 * 60,
     windowMinutes: 15,
+    windowLatestStartMin: 22 * 60 + 30,
     sitThresholdMin: 15,
     profile: 'phone',
   } as Rules,
   pending: [] as PendingChange[],
-  instead: ['Read on the e-reader', 'An audiobook', 'Write 1 journal page', 'Walk to the konbini', "Today's quest", 'A sento'],
+  reminder: { on: true, minute: 21 * 60, notificationsAllowed: true } as ReminderSettings,
+  instead: ['Read on the e-reader', 'An audiobook', 'Write 1 journal page', 'Walk to the konbini', "Today's quest", 'A sento'].map((text): InsteadItem => ({ text })),
 };
 
 function stubRules(): RulesState {
@@ -371,15 +411,17 @@ function stubState(): GuardState {
   const now = Date.now();
   const opens = new Date();
   opens.setHours(18, 0, 0, 0);
+  const latest = new Date();
+  latest.setHours(22, 30, 0, 0);
   const endsAt = stub.windowStartedAt + 15 * 60_000;
   const state: WindowState =
-    now < endsAt ? 'ACTIVE' : stub.windowStartedAt ? 'USED' : !stub.sat ? 'NEEDS_SIT' : now < opens.getTime() ? 'TOO_EARLY' : 'AVAILABLE';
+    now < endsAt ? 'ACTIVE' : stub.windowStartedAt ? 'USED' : now >= latest.getTime() ? 'TOO_LATE' : !stub.sat ? 'NEEDS_SIT' : now < opens.getTime() ? 'TOO_EARLY' : 'AVAILABLE';
   const timerRunning = stub.timerEndsAt > now;
   return {
     now,
     day: new Date().toISOString().slice(0, 10),
     sit: { sat: stub.sat, method: stub.sat ? 'manual' : null, detail: stub.sat ? 'Without the phone: the park' : null, autoMs: 4 * 60_000, thresholdMs: 15 * 60_000 },
-    window: { state, endsAt: state === 'ACTIVE' ? endsAt : 0, opensAt: opens.getTime(), minutes: 15 },
+    window: { state, endsAt: state === 'ACTIVE' ? endsAt : 0, opensAt: opens.getTime(), latestAt: latest.getTime(), minutes: 15 },
     passesToday: 0,
     nextWaitMs: 60_000,
     timer: { running: timerRunning, endsAt: timerRunning ? stub.timerEndsAt : 0, minutes: stub.timerMinutes },

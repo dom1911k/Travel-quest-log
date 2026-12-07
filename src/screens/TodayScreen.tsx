@@ -99,6 +99,7 @@ export function TodayScreen({ nav }: { nav: Nav }) {
         </button>
       )}
 
+      <div id="evening" className="scroll-mt-4" />
       <HabitStrip info={today} rec={rec} guard={state} now={now} nav={nav} />
 
       <WindowCard state={state} setState={setState} refresh={refresh} now={now} nav={nav} />

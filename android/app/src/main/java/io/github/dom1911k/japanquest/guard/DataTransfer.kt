@@ -44,18 +44,13 @@ object DataTransfer {
                 domains = set("allowed_domains") ?: t.domains,
                 eveningStartMin = int("evening_start_min") ?: t.eveningStartMin,
                 windowMinutes = int("window_minutes") ?: t.windowMinutes,
+                latestStartMin = int("window_latest_start_min") ?: t.latestStartMin,
                 sitThresholdMin = int("sit_threshold_min") ?: t.sitThresholdMin,
                 profile = p.optString("profile").takeIf { it.isNotEmpty() } ?: t.profile,
             )
         }
         val prefs = GuardPrefs(ctx)
-        p.optString("instead").takeIf { it.isNotEmpty() }?.let { s ->
-            try {
-                val a = JSONArray(s)
-                prefs.instead = (0 until a.length()).map { a.getString(it) }
-            } catch (_: Exception) {
-            }
-        }
+        p.optString("instead").takeIf { it.isNotEmpty() }?.let { s -> GuardPrefs.parseInstead(s)?.let { prefs.instead = it } }
         if (p.optBoolean("profile_chosen")) prefs.profileChosen = true
 
         var added = 0

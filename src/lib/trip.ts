@@ -3,10 +3,15 @@
  * workdays and car days, quest filtering for "Give me a day", the seed merge and rhythm facts.
  */
 
-export type Category = 'food' | 'shops' | 'nature' | 'onsen' | 'temples' | 'wildcard' | 'other';
+export type Category = 'food' | 'shops' | 'nature' | 'onsen' | 'temples' | 'photo' | 'wildcard' | 'other';
 export type Energy = 'low' | 'medium' | 'high';
 export type QuestWeather = 'any' | 'dry' | 'rain';
 export type QuestStatus = 'open' | 'done' | 'skipped';
+/** Who it's for. Missing means either. */
+export type With = 'solo' | 'risa' | 'either';
+export type Who = 'solo' | 'risa';
+
+export const WITH_LABEL: Record<With, string> = { either: 'Either', solo: 'Just me', risa: 'With Risa' };
 
 export const CATEGORIES: { id: Category; label: string }[] = [
   { id: 'food', label: 'Food' },
@@ -14,6 +19,7 @@ export const CATEGORIES: { id: Category; label: string }[] = [
   { id: 'nature', label: 'Nature/Hike' },
   { id: 'onsen', label: 'Onsen/Sento' },
   { id: 'temples', label: 'Temples & Sits' },
+  { id: 'photo', label: 'Photo' },
   { id: 'wildcard', label: 'Wildcard' },
   { id: 'other', label: 'Other' },
 ];
@@ -37,6 +43,9 @@ export interface Quest {
   carOnly?: boolean;
   /** "2026-12-30" or "2026-12-30..2026-12-31". */
   dateHint?: string;
+  with?: With;
+  /** You changed `with` yourself: a later seed doesn't overwrite it. */
+  withSetByUser?: boolean;
   status: QuestStatus;
   doneAt?: number;
   note?: string;
@@ -161,6 +170,7 @@ export interface Answers {
   weather: 'dry' | 'rain';
   energy: Energy;
   time: '1h' | 'half' | 'full';
+  who: Who;
 }
 
 export interface DayContext {
@@ -194,6 +204,8 @@ export function fits(q: Quest, ctx: DayContext, a: Answers): boolean {
   if (a.weather === 'rain' && q.weather === 'dry') return false;
   if (ENERGY_RANK[q.energy ?? 'low'] > ENERGY_RANK[a.energy]) return false;
   if (durationMinutes(q.duration) > TIME_LIMIT[a.time]) return false;
+  const w = q.with ?? 'either';
+  if (w !== 'either' && w !== a.who) return false;
   return true;
 }
 
@@ -245,16 +257,28 @@ export interface Seed {
   workdays?: string[];
   carDays?: string[];
   quests?: Partial<Quest>[];
+  collections?: Collection[];
+}
+
+/** A trip-long photo series (from the seed). */
+export interface Collection {
+  id: string;
+  title: string;
+  titleJa?: string;
+  why: string;
+  prompt: string;
 }
 
 const CATEGORY_IDS = new Set(CATEGORIES.map((c) => c.id));
 
-/** Seed fields only: never status, doneAt, note or photo. */
-function seedFields(s: Partial<Quest>): Partial<Quest> {
+/** Seed fields only: never status, doneAt, note or photos (nor `with` once you changed it). */
+function seedFields(s: Partial<Quest>, old?: Quest): Partial<Quest> {
   const out: Partial<Quest> = {};
-  const keys = ['city', 'category', 'title', 'titleJa', 'why', 'mapsQuery', 'mapsUrl', 'energy', 'weather', 'duration', 'cost', 'carOnly', 'dateHint'] as const;
+  const keys = ['city', 'category', 'title', 'titleJa', 'why', 'mapsQuery', 'mapsUrl', 'energy', 'weather', 'duration', 'cost', 'carOnly', 'dateHint', 'with'] as const;
   for (const k of keys) if (s[k] !== undefined) (out as Record<string, unknown>)[k] = s[k];
   if (out.category && !CATEGORY_IDS.has(out.category)) out.category = 'other';
+  if (out.with && !['solo', 'risa', 'either'].includes(out.with)) delete out.with;
+  if (old?.withSetByUser) delete out.with;
   return out;
 }
 
@@ -270,7 +294,7 @@ export function mergeQuests(existing: Quest[], seed: Partial<Quest>[], now: numb
     if (!s.id || !s.title) continue;
     const old = byId.get(s.id);
     if (old) {
-      const merged = { ...old, ...seedFields(s) };
+      const merged = { ...old, ...seedFields(s, old) };
       if (JSON.stringify(merged) !== JSON.stringify(old)) {
         byId.set(s.id, merged);
         updated++;

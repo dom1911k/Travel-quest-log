@@ -53,20 +53,19 @@ class GuardPrefs(ctx: Context) {
         get() = prefs.getInt("window_minutes", 15)
         set(v) = prefs.edit().putInt("window_minutes", v.coerceIn(1, 120)).apply()
 
+    /** After this (minutes after midnight) the window can't be started until the next guard day. */
+    var windowLatestStartMin: Int
+        get() = prefs.getInt("window_latest_start_min", 22 * 60 + 30)
+        set(v) = prefs.edit().putInt("window_latest_start_min", v.coerceIn(0, 24 * 60 - 1)).apply()
+
     var sitThresholdMin: Int
         get() = prefs.getInt("sit_threshold_min", 15)
         set(v) = prefs.edit().putInt("sit_threshold_min", v.coerceIn(1, 120)).apply()
 
-    var instead: List<String>
-        get() = prefs.getString("instead", null)?.let { s ->
-            try {
-                val a = JSONArray(s)
-                (0 until a.length()).map { a.getString(it) }
-            } catch (_: Exception) {
-                null
-            }
-        } ?: DEFAULT_INSTEAD
-        set(v) = prefs.edit().putString("instead", JSONArray(v.map { it.trim() }.filter { it.isNotEmpty() }).toString()).apply()
+    /** "Instead, maybe" on the block screen; an item can open an app that isn't blocked. */
+    var instead: List<Instead>
+        get() = prefs.getString("instead", null)?.let { parseInstead(it) } ?: DEFAULT_INSTEAD.map { Instead(it) }
+        set(v) = prefs.edit().putString("instead", insteadJson(v).toString()).apply()
 
     // ---- Profile, allowed sites, escape protection ----
 
@@ -99,7 +98,7 @@ class GuardPrefs(ctx: Context) {
         }
 
     var rules: ChangeRules.Rules
-        get() = ChangeRules.Rules(blocked, meditationPackages, allowedDomains, eveningStartMin, windowMinutes, sitThresholdMin, profile)
+        get() = ChangeRules.Rules(blocked, meditationPackages, allowedDomains, eveningStartMin, windowMinutes, sitThresholdMin, profile, windowLatestStartMin)
         set(r) {
             if (r.blocked != blocked) blocked = r.blocked
             if (r.meditation != meditationPackages) meditationPackages = r.meditation
@@ -108,6 +107,7 @@ class GuardPrefs(ctx: Context) {
             if (r.windowMinutes != windowMinutes) windowMinutes = r.windowMinutes
             if (r.sitThresholdMin != sitThresholdMin) sitThresholdMin = r.sitThresholdMin
             if (r.profile != profile) profile = r.profile
+            if (r.latestStartMin != windowLatestStartMin) windowLatestStartMin = r.latestStartMin
         }
 
     /** Every setting and state value, for export. */
@@ -148,7 +148,27 @@ class GuardPrefs(ctx: Context) {
         get() = prefs.getLong("timer_duration_ms", 0L)
         set(v) = prefs.edit().putLong("timer_duration_ms", v).apply()
 
+    data class Instead(val text: String, val pkg: String? = null)
+
     companion object {
+        /** Reads both the old list of strings and the newer list of {text, pkg}. */
+        fun parseInstead(s: String): List<Instead>? = try {
+            val a = JSONArray(s)
+            (0 until a.length()).mapNotNull { i ->
+                val o = a.optJSONObject(i)
+                val item = if (o != null) Instead(o.optString("text").trim(), o.optString("pkg").trim().ifEmpty { null }) else Instead(a.optString(i).trim())
+                item.takeIf { it.text.isNotEmpty() }
+            }
+        } catch (_: Exception) {
+            null
+        }
+
+        fun insteadJson(items: List<Instead>): JSONArray = JSONArray(
+            items.filter { it.text.isNotBlank() }.map { i ->
+                JSONObject().put("text", i.text.trim()).apply { i.pkg?.let { put("pkg", it) } }
+            },
+        )
+
         private const val KEY_MED = "meditation_packages"
         private const val KEY_BLOCKED = "blocked_packages"
         private const val KEY_KNOWN_BROWSERS = "known_browsers"

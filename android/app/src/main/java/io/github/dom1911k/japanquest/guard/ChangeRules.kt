@@ -2,7 +2,7 @@ package io.github.dom1911k.japanquest.guard
 
 /**
  * The 24-hour rule as pure functions. Anything that makes the guard easier to get past waits a
- * day (unblocking an app, a longer window, an earlier evening, a lower sit threshold, another
+ * day (unblocking an app, a longer window, an earlier evening, a later latest start, a lower sit threshold, another
  * meditation app, another allowed site, leaving the strict profile, releasing the guard).
  * Anything that makes it stricter applies at once.
  */
@@ -11,7 +11,7 @@ object ChangeRules {
     const val PHONE = "phone"
     const val STRICT = "strict"
 
-    enum class Kind { UNBLOCK, ADD_MEDITATION, ADD_DOMAIN, EVENING_START, WINDOW_MINUTES, SIT_THRESHOLD, PROFILE, RELEASE }
+    enum class Kind { UNBLOCK, ADD_MEDITATION, ADD_DOMAIN, EVENING_START, WINDOW_MINUTES, LATEST_START, SIT_THRESHOLD, PROFILE, RELEASE }
 
     data class Change(val kind: Kind, val values: List<String> = emptyList(), val number: Int = 0)
 
@@ -25,6 +25,8 @@ object ChangeRules {
         val windowMinutes: Int,
         val sitThresholdMin: Int,
         val profile: String,
+        /** The last minute the evening window can still be started. */
+        val latestStartMin: Int = 22 * 60 + 30,
     )
 
     /** Minutes into the guard day (04:00 = 0), so 01:00 counts as later than 23:00. */
@@ -47,6 +49,10 @@ object ChangeRules {
             guardMinute(next.eveningStartMin) >= guardMinute(current.eveningStartMin),
         )
         val window = number(Kind.WINDOW_MINUTES, current.windowMinutes, next.windowMinutes, next.windowMinutes <= current.windowMinutes)
+        val latest = number(
+            Kind.LATEST_START, current.latestStartMin, next.latestStartMin,
+            guardMinute(next.latestStartMin) <= guardMinute(current.latestStartMin),
+        )
         val threshold = number(Kind.SIT_THRESHOLD, current.sitThresholdMin, next.sitThresholdMin, next.sitThresholdMin >= current.sitThresholdMin)
         val profile = if (next.profile == current.profile || next.profile == STRICT) next.profile else {
             delayed += Change(Kind.PROFILE, listOf(next.profile))
@@ -60,6 +66,7 @@ object ChangeRules {
             windowMinutes = window,
             sitThresholdMin = threshold,
             profile = profile,
+            latestStartMin = latest,
         )
         return now to delayed
     }
@@ -70,6 +77,7 @@ object ChangeRules {
         Kind.ADD_DOMAIN -> r.copy(domains = r.domains + c.values)
         Kind.EVENING_START -> r.copy(eveningStartMin = c.number)
         Kind.WINDOW_MINUTES -> r.copy(windowMinutes = c.number)
+        Kind.LATEST_START -> r.copy(latestStartMin = c.number)
         Kind.SIT_THRESHOLD -> r.copy(sitThresholdMin = c.number)
         Kind.PROFILE -> r.copy(profile = c.values.firstOrNull() ?: r.profile)
         Kind.RELEASE -> r
@@ -96,6 +104,7 @@ object ChangeRules {
                 Kind.UNBLOCK, Kind.ADD_MEDITATION, Kind.ADD_DOMAIN -> values.isNotEmpty()
                 Kind.EVENING_START -> next.eveningStartMin == c.number
                 Kind.WINDOW_MINUTES -> next.windowMinutes == c.number
+                Kind.LATEST_START -> next.latestStartMin == c.number
                 Kind.SIT_THRESHOLD -> next.sitThresholdMin == c.number
                 Kind.PROFILE -> next.profile == c.values.firstOrNull()
                 Kind.RELEASE -> true

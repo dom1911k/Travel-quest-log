@@ -3,7 +3,7 @@ import { Check, Search } from 'lucide-react';
 import { Guard, type InstalledApp } from '../lib/guard';
 
 /** Searchable multi-select list of installed apps. */
-export function AppPicker({ selected, onToggle }: { selected: Set<string>; onToggle: (pkg: string) => void }) {
+export function AppPicker({ selected, onToggle, hide }: { selected: Set<string>; onToggle: (pkg: string) => void; hide?: (a: InstalledApp) => boolean }) {
   const [apps, setApps] = useState<InstalledApp[] | null>(null);
   const [q, setQ] = useState('');
 
@@ -14,10 +14,11 @@ export function AppPicker({ selected, onToggle }: { selected: Set<string>; onTog
   const shown = useMemo(() => {
     if (!apps) return [];
     const needle = q.trim().toLowerCase();
-    const list = needle ? apps.filter((a) => a.label.toLowerCase().includes(needle) || a.pkg.includes(needle)) : apps;
+    const allowed = hide ? apps.filter((a) => !hide(a)) : apps;
+    const list = needle ? allowed.filter((a) => a.label.toLowerCase().includes(needle) || a.pkg.includes(needle)) : allowed;
     // Selected apps first, so the current choice is visible without scrolling.
     return [...list].sort((a, b) => Number(selected.has(b.pkg)) - Number(selected.has(a.pkg)));
-  }, [apps, q, selected]);
+  }, [apps, q, selected, hide]);
 
   return (
     <div>

@@ -2,6 +2,7 @@ package io.github.dom1911k.japanquest
 
 import android.app.Application
 import io.github.dom1911k.japanquest.guard.DiagLog
+import io.github.dom1911k.japanquest.guard.Reminder
 
 /** Writes any crash into the diagnostic log before Android ends the process. */
 class JapanQuestApp : Application() {
@@ -18,6 +19,11 @@ class JapanQuestApp : Application() {
             } catch (_: Throwable) {
             }
             previous?.uncaughtException(thread, e)
+        }
+        // Every start (app, accessibility service, boot): make sure the evening reminder is set.
+        try {
+            Reminder.schedule(this)
+        } catch (_: Exception) {
         }
     }
 }

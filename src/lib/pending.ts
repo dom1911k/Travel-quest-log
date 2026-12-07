@@ -25,6 +25,8 @@ export function describePending(p: PendingChange, label: (pkg: string) => string
       return `Evening window opens at ${hhmm(p.number)}`;
     case 'WINDOW_MINUTES':
       return `Evening window of ${p.number} minutes`;
+    case 'LATEST_START':
+      return `Evening window can be started until ${hhmm(p.number)}`;
     case 'SIT_THRESHOLD':
       return `A sit counts after ${p.number} minutes`;
     case 'PROFILE':

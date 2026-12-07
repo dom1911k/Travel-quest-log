@@ -1,17 +1,61 @@
 import { useEffect, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Activity, Ban, ChevronRight, FileUp, Flower2, Globe, HardDriveDownload, LockKeyhole, MapPinned, NotebookText, ShieldCheck, SlidersHorizontal } from 'lucide-react';
+import { Activity, Ban, BellRing, ChevronRight, FileUp, Flower2, Globe, HardDriveDownload, LockKeyhole, MapPinned, NotebookText, ShieldCheck, SlidersHorizontal } from 'lucide-react';
 import type { Nav } from '../App';
 import { RowButton, Screen } from '../components/ui';
 import { UpdateCard } from '../components/Updates';
-import { Guard } from '../lib/guard';
+import { Guard, type ReminderSettings } from '../lib/guard';
 import { useGuardStatus } from '../lib/useGuardStatus';
-import { hhmm } from '../lib/format';
+import { hhmm, parseHhmm } from '../lib/format';
 import { db, importSeed } from '../lib/db';
 import { cityName, type Seed } from '../lib/trip';
 import { useToday } from '../lib/useToday';
 import { waitLeft } from '../lib/pending';
 import { useRules } from '../lib/useRules';
+
+/** One evening notification with what's still open. Instant, not a guard rule. */
+function ReminderRow() {
+  const [r, setR] = useState<ReminderSettings>();
+  useEffect(() => {
+    void Guard.getReminder().then(setR);
+  }, []);
+  if (!r) return null;
+  const save = (o: { on?: boolean; minute?: number }) => {
+    setR({ ...r, ...o });
+    void Guard.setReminder(o).then(setR);
+  };
+  return (
+    <div className="flex min-h-14 w-full items-center gap-3 rounded-2xl border border-line bg-paper px-4 py-3">
+      <BellRing size={22} className="text-indigo" />
+      <span className="min-w-0 flex-1">
+        <span className="block text-[16px] font-semibold">Evening reminder</span>
+        <span className="block text-[14px] text-ink-soft">
+          {!r.notificationsAllowed ? 'Notifications are off for Japan Quest, so it stays quiet' : r.on ? 'Once, with what’s still open today' : 'Off'}
+        </span>
+      </span>
+      {r.on && (
+        <input
+          type="time"
+          aria-label="Reminder time"
+          value={hhmm(r.minute)}
+          onChange={(e) => {
+            const m = parseHhmm(e.target.value);
+            if (m !== null) save({ minute: m });
+          }}
+          className="min-h-11 rounded-xl border border-line bg-white px-2 text-[16px] tabular-nums outline-none focus:border-indigo/50"
+        />
+      )}
+      <input
+        type="checkbox"
+        role="switch"
+        aria-label="Evening reminder on"
+        checked={r.on}
+        onChange={(e) => save({ on: e.target.checked })}
+        className="h-6 w-6 accent-indigo"
+      />
+    </div>
+  );
+}
 
 export function SettingsScreen({ nav }: { nav: Nav }) {
   const { status } = useGuardStatus();
@@ -50,7 +94,7 @@ export function SettingsScreen({ nav }: { nav: Nav }) {
       setRules(
         g.profile === 'strict'
           ? 'Strict device: no window, no pass'
-          : `${g.windowMinutes} min from ${hhmm(g.eveningStartMin)} · sit after ${g.sitThresholdMin} min`,
+          : `${g.windowMinutes} min, start ${hhmm(g.eveningStartMin)}–${hhmm(g.windowLatestStartMin)} · sit after ${g.sitThresholdMin} min`,
       );
     })();
   }, [r]);
@@ -77,6 +121,7 @@ export function SettingsScreen({ nav }: { nav: Nav }) {
         </span>
         <ChevronRight size={20} className="text-ink-faint" />
       </RowButton>
+      <ReminderRow />
       <RowButton onClick={() => file.current?.click()}>
         <FileUp size={22} className="text-indigo" />
         <span className="flex-1">

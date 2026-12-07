@@ -131,7 +131,7 @@ class GuardPlugin : Plugin() {
     @PluginMethod
     fun getRules(call: PluginCall) = background(call) { rulesJson(Changes.view(ctx)) }
 
-    /** Any of blocked, meditation, domains, eveningStartMin, windowMinutes, sitThresholdMin, profile. */
+    /** Any of blocked, meditation, domains, eveningStartMin, windowMinutes, windowLatestStartMin, sitThresholdMin, profile. */
     @PluginMethod
     fun setRules(call: PluginCall) = background(call) {
         val d = call.data
@@ -145,6 +145,7 @@ class GuardPlugin : Plugin() {
                 domains = set("domains")?.map { it.trim().lowercase() }?.filter { it.isNotEmpty() }?.toSet() ?: t.domains,
                 eveningStartMin = int("eveningStartMin") ?: t.eveningStartMin,
                 windowMinutes = int("windowMinutes")?.coerceIn(1, 120) ?: t.windowMinutes,
+                latestStartMin = int("windowLatestStartMin")?.coerceIn(0, 24 * 60 - 1) ?: t.latestStartMin,
                 sitThresholdMin = int("sitThresholdMin")?.coerceIn(1, 120) ?: t.sitThresholdMin,
                 profile = d.optString("profile").takeIf { it == ChangeRules.PHONE || it == ChangeRules.STRICT } ?: t.profile,
             )
@@ -163,9 +164,28 @@ class GuardPlugin : Plugin() {
     @PluginMethod
     fun armGuard(call: PluginCall) = background(call) { rulesJson(Changes.arm(ctx)) }
 
+    // ---- Evening reminder (not a guard rule: changes are instant) ----
+
+    @PluginMethod
+    fun getReminder(call: PluginCall) = background(call) { JSObject.fromJSONObject(Reminder.json(ctx)) }
+
+    @PluginMethod
+    fun setReminder(call: PluginCall) = background(call) {
+        val d = call.data
+        Reminder.set(ctx, if (d.has("on")) d.getBoolean("on") else null, if (d.has("minute")) d.getInt("minute") else null)
+        JSObject.fromJSONObject(Reminder.json(ctx))
+    }
+
+    /** {day, journal, picked, photos, starred, tripStart, tripEnd}: what the reminder needs to know. */
+    @PluginMethod
+    fun setReminderState(call: PluginCall) = background(call) {
+        Reminder.setState(ctx, call.data.toString())
+        JSObject()
+    }
+
     @PluginMethod
     fun setInstead(call: PluginCall) = background(call) {
-        call.getArray("instead")?.toList<String>()?.let { GuardPrefs(ctx).instead = it }
+        call.getArray("instead")?.let { a -> GuardPrefs.parseInstead(a.toString())?.let { GuardPrefs(ctx).instead = it } }
         rulesJson(Changes.view(ctx))
     }
 
@@ -178,7 +198,7 @@ class GuardPlugin : Plugin() {
             .put("protected", v.protected)
             .put("released", p.released)
             .put("profileChosen", p.profileChosen)
-            .put("instead", JSArray(p.instead))
+            .put("instead", GuardPrefs.insteadJson(p.instead))
             .put("meditationIsDefault", p.meditationIsDefault)
             .put("deviceAdmin", ctx.getSystemService(DevicePolicyManager::class.java).isAdminActive(adminComponent(ctx)))
     }
@@ -235,6 +255,7 @@ class GuardPlugin : Plugin() {
                     .put("state", s.window.state.name)
                     .put("endsAt", s.window.endsAt)
                     .put("opensAt", s.window.opensAt)
+                    .put("latestAt", s.window.latestAt)
                     .put("minutes", p.windowMinutes),
             )
             .put("passesToday", s.passesToday)

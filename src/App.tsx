@@ -17,6 +17,7 @@ import { BlockedAppsScreen, MeditationAppsScreen } from './screens/BlockedAppsSc
 import { GuardSettingsScreen } from './screens/GuardSettingsScreen';
 import { GuardLogScreen } from './screens/GuardLogScreen';
 import { Guard, type NativePage } from './lib/guard';
+import { scrollToWhenReady, useReminderMirror } from './lib/reminder';
 import { QuestsScreen } from './screens/QuestsScreen';
 import { QuestScreen } from './screens/QuestScreen';
 import { GiveMeADayScreen } from './screens/GiveMeADayScreen';
@@ -63,6 +64,7 @@ const TABS: { id: Tab; label: string; Icon: typeof Sun }[] = [
 export function App() {
   const [tab, setTab] = useState<Tab>('today');
   const [stack, setStack] = useState<Entry[]>([]);
+  useReminderMirror();
   const top = stack[stack.length - 1];
   const page = top?.page;
   const params = top?.params ?? {};
@@ -98,6 +100,10 @@ export function App() {
       if (p === 'today') {
         setStack([]);
         setTab('today');
+      } else if (p === 'evening') {
+        setStack([]);
+        setTab('today');
+        setTimeout(() => scrollToWhenReady('evening'), 100);
       } else if (p === 'sit') {
         setTab('today');
         setStack([{ page: 'sit', params: {} }]);

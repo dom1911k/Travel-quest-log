@@ -2,10 +2,10 @@ import { useState } from 'react';
 import { CalendarCheck, Check, MapPin, MoonStar, RotateCcw, SkipForward, Trash2 } from 'lucide-react';
 import type { Nav } from '../App';
 import { Button, Card, Screen } from '../components/ui';
-import { questChips } from '../components/QuestCard';
+import { questChips, WithPicker } from '../components/QuestCard';
 import { DoneSheet } from '../components/DoneSheet';
 import { PhotoThumb } from '../components/Photo';
-import { deleteQuest, pickForToday, pickForTomorrow, reopen, skip } from '../lib/db';
+import { deleteQuest, pickForToday, pickForTomorrow, reopen, setWith, skip } from '../lib/db';
 import { mapsHref } from '../lib/maps';
 import { CATEGORIES, cityName } from '../lib/trip';
 import { dateTime } from '../lib/format';
@@ -31,6 +31,9 @@ export function QuestScreen({ nav, id }: { nav: Nav; id: string }) {
             {c}
           </span>
         ))}
+      </div>
+      <div className="px-1">
+        <WithPicker value={q.with ?? 'either'} onChange={(w) => void setWith(q.id, w)} />
       </div>
 
       {q.status === 'done' && (

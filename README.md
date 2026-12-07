@@ -15,7 +15,10 @@ Quest data and the itinerary live in [`seed-quests.json`](seed-quests.json).
 | 0 | Skeleton, CI, GuardPlugin, permission onboarding, **diagnostic screen** | ✅ |
 | 1 | Blocklist, block screen, sit verification, evening window, emergency pass, guard log | ✅ |
 | 2 | Today screen, seed import, Give me a day, quest list, quick-add, done with note and photo | ✅ |
-| 3 | jpdb WebView, escape protection, strict profile, souvenirs, trip log, weekly review, export | ✅ this build |
+| 3 | jpdb WebView, escape protection, strict profile, souvenirs, trip log, weekly review, export | ✅ |
+| Round 2 · A | Latest start for the window, evening reminder, "instead" items open apps, solo or with Risa | ✅ this build |
+| Round 2 · B | Documenting the trip: gallery copies, moments, photo of the day, Album, collections, trip book | next |
+| Round 2 · C | Polish: scroll position, remembered answers, tabs, haptics, evening palette | after that |
 
 ---
 
@@ -136,6 +139,25 @@ Never uninstall to update: that deletes the data.
 - **Settings → Export and import:** everything as JSON (photos by name) or as a zip with the
   photos, through the share sheet; restore from either. Restoring replaces the trip data; guard
   settings go through the 24-hour rule like any other change, and the guard log is merged.
+
+## Round 2, part A
+
+- **Last chance to start the window** (Guard rules, default 22:30): after it the evening window
+  can't be started until the next guard day. One started earlier runs to its end; emergency
+  passes are unaffected. An earlier time applies at once, a later one waits 24 hours. The block
+  screen and Today say "The window closes for starting at 22:30. Tomorrow evening it's back."
+- **Evening reminder** (Settings, default 21:00, on): one notification listing what's still
+  open, such as "1 journal page · pick tomorrow's one thing". What's done is left out; nothing is
+  sent when everything is done or when notifications are off. Tapping it opens Today at the
+  evening part. Changing it is instant (not a guard rule).
+- **"Instead, maybe" items can open an app** (Guard rules → the app icon next to an item): on the
+  block screen, tapping the item opens that app. Blocked apps can't be linked, and an app that
+  gets blocked later just leads to the home screen.
+- **Solo or with Risa:** quests can be *Just me*, *With Risa* or either (most). Give me a day asks
+  *Who* as a fourth question; quick-add and the quest page can set it. A quiet tag shows on solo
+  and Risa quests. Your own choice survives seed updates.
+- **Seed v2:** 65 quests, a Photo category and four collections (used in part B). Merging keeps
+  every status, note and photo.
 
 ## Testing on the Pixel
 

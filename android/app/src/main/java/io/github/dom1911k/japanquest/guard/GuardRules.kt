@@ -23,13 +23,15 @@ object GuardRules {
         return if (isTiredHours(localHour)) maxOf(base, TIRED_WAIT) else base
     }
 
-    enum class WindowState { NEEDS_SIT, TOO_EARLY, AVAILABLE, ACTIVE, USED, STRICT }
+    enum class WindowState { NEEDS_SIT, TOO_EARLY, AVAILABLE, ACTIVE, USED, TOO_LATE, STRICT }
 
-    data class Window(val state: WindowState, val endsAt: Long = 0, val opensAt: Long = 0)
+    data class Window(val state: WindowState, val endsAt: Long = 0, val opensAt: Long = 0, val latestAt: Long = 0)
 
     /**
      * The one evening window: [lengthMin] minutes for all blocked apps, available once today's sit
      * is verified and the local time is past [startMin] (minutes after midnight, default 18:00).
+     * After [latestStartMin] (default 22:30) it can't be started until the next guard day; one
+     * started before then runs in full.
      */
     fun window(
         now: Long,
@@ -37,6 +39,7 @@ object GuardRules {
         sat: Boolean,
         startMin: Int,
         lengthMin: Int,
+        latestStartMin: Int,
         windowDay: String?,
         windowStartedAt: Long,
     ): Window {
@@ -45,12 +48,17 @@ object GuardRules {
         if (windowStartedAt > 0 && now in windowStartedAt until end) return Window(WindowState.ACTIVE, endsAt = end)
         val day = DayClock.dayOf(now, zone)
         if (windowDay == day.toString()) return Window(WindowState.USED)
-        var opens = day.atTime(startMin / 60, startMin % 60)
-        if (startMin < DayClock.RESET_HOUR * 60) opens = opens.plusDays(1) // e.g. 01:00 belongs to the same guard day
-        val opensAt = opens.atZone(zone).toInstant().toEpochMilli()
-        if (!sat) return Window(WindowState.NEEDS_SIT, opensAt = opensAt)
-        if (now < opensAt) return Window(WindowState.TOO_EARLY, opensAt = opensAt)
-        return Window(WindowState.AVAILABLE, opensAt = opensAt)
+        fun at(min: Int): Long {
+            var t = day.atTime(min / 60, min % 60)
+            if (min < DayClock.RESET_HOUR * 60) t = t.plusDays(1) // e.g. 01:00 belongs to the same guard day
+            return t.atZone(zone).toInstant().toEpochMilli()
+        }
+        val opensAt = at(startMin)
+        val latestAt = at(latestStartMin)
+        if (now >= latestAt) return Window(WindowState.TOO_LATE, opensAt = opensAt, latestAt = latestAt)
+        if (!sat) return Window(WindowState.NEEDS_SIT, opensAt = opensAt, latestAt = latestAt)
+        if (now < opensAt) return Window(WindowState.TOO_EARLY, opensAt = opensAt, latestAt = latestAt)
+        return Window(WindowState.AVAILABLE, opensAt = opensAt, latestAt = latestAt)
     }
 
     /** When [pkg] stops being unlocked (0 = it is locked now). */

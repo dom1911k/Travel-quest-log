@@ -107,7 +107,7 @@ export function ProtectionScreen({ nav }: { nav: Nav }) {
         </Card>
       )}
 
-      <PendingList r={r} setR={setR} title="Other changes waiting" kinds={['UNBLOCK', 'ADD_MEDITATION', 'ADD_DOMAIN', 'EVENING_START', 'WINDOW_MINUTES', 'SIT_THRESHOLD', 'PROFILE']} />
+      <PendingList r={r} setR={setR} title="Other changes waiting" kinds={['UNBLOCK', 'ADD_MEDITATION', 'ADD_DOMAIN', 'EVENING_START', 'WINDOW_MINUTES', 'LATEST_START', 'SIT_THRESHOLD', 'PROFILE']} />
     </Screen>
   );
 }
