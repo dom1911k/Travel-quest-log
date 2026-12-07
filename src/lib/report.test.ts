@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildReport } from './report';
+import { buildReport, relevantUsage } from './report';
 import { minutes } from './format';
 import type { Diagnostics } from './guard';
 
@@ -47,5 +47,23 @@ describe('buildReport', () => {
     expect(r).toContain('listener (re)connected');
     expect(r).toContain('[App info | Japan Quest]');
     expect(r).toContain('usages=[media] music=true');
+  });
+});
+
+describe('relevantUsage', () => {
+  it('keeps screen events near meditation-app activity and drops the rest', () => {
+    const at = (h: number, m: number) => new Date(2026, 11, 7, h, m).getTime();
+    const row = (t: number, type: number, pkg = 'android') => ({ t, pkg, cls: '', type, name: String(type) });
+    const usage = [
+      row(at(10, 0), 16), // screen off, far from any sit
+      row(at(20, 30), 15), // screen on, 8 min before AudioDharma
+      row(at(20, 38), 1, 'com.christopherminson.audiodharma'),
+      row(at(20, 38), 11, 'com.christopherminson.audiodharma'), // bucket change: noise
+      row(at(20, 49), 15), // screen on after the locked test
+      row(at(22, 0), 16), // far after
+    ];
+    const { rows, dropped } = relevantUsage(usage);
+    expect(rows.map((r) => r.t)).toEqual([at(20, 30), at(20, 38), at(20, 49)]);
+    expect(dropped).toBe(3);
   });
 });

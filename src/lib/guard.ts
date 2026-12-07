@@ -99,6 +99,16 @@ export interface Diagnostics {
   audio: AudioRow[];
   windows: WindowRow[];
   service: ServiceRow[];
+  exits?: ExitRow[];
+  guardLog?: LogEntry[];
+}
+
+export interface ExitRow {
+  t: number;
+  reason: string;
+  description: string;
+  importance: number;
+  process: string;
 }
 
 export type WindowState = 'NEEDS_SIT' | 'TOO_EARLY' | 'AVAILABLE' | 'ACTIVE' | 'USED';

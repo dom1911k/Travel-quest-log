@@ -1,6 +1,8 @@
 package io.github.dom1911k.japanquest.guard
 
+import android.app.ActivityManager
 import android.content.Context
+import android.os.Build
 import com.getcapacitor.JSArray
 import com.getcapacitor.JSObject
 import org.json.JSONObject
@@ -86,6 +88,49 @@ object Diagnostics {
             .put("audio", toArr(DiagLog.read(ctx, DiagLog.AUDIO, from)))
             .put("windows", toArr(DiagLog.read(ctx, DiagLog.WINDOW, from).takeLast(300)))
             .put("service", toArr(DiagLog.read(ctx, DiagLog.SERVICE, from - 7 * 86_400_000L).takeLast(100)))
+            .put("exits", exits(ctx))
+            .put("guardLog", toArr(GuardLog.all(ctx).filter { it.optLong("t") >= from }))
+    }
+
+    /** Android's own record of why our process ended (crash, low memory, update...), newest first. */
+    private fun exits(ctx: Context): JSArray {
+        val a = JSArray()
+        if (Build.VERSION.SDK_INT < 30) return a
+        try {
+            val am = ctx.getSystemService(ActivityManager::class.java)
+            for (e in am.getHistoricalProcessExitReasons(ctx.packageName, 0, 8)) {
+                a.put(
+                    JSObject()
+                        .put("t", e.timestamp)
+                        .put("reason", exitReason(e.reason))
+                        .put("description", e.description ?: "")
+                        .put("importance", e.importance)
+                        .put("process", e.processName),
+                )
+            }
+        } catch (_: Exception) {
+        }
+        return a
+    }
+
+    private fun exitReason(r: Int): String = when (r) {
+        1 -> "EXIT_SELF"
+        2 -> "SIGNALED"
+        3 -> "LOW_MEMORY"
+        4 -> "CRASH"
+        5 -> "CRASH_NATIVE"
+        6 -> "ANR"
+        7 -> "INITIALIZATION_FAILURE"
+        8 -> "PERMISSION_CHANGE"
+        9 -> "EXCESSIVE_RESOURCE_USAGE"
+        10 -> "USER_REQUESTED"
+        11 -> "USER_STOPPED"
+        12 -> "DEPENDENCY_DIED"
+        13 -> "OTHER"
+        14 -> "FREEZER"
+        15 -> "PACKAGE_STATE_CHANGE"
+        16 -> "PACKAGE_UPDATED"
+        else -> "UNKNOWN_$r"
     }
 
     private fun toArr(list: List<JSONObject>): JSArray {
