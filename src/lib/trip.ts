@@ -101,6 +101,12 @@ export function inRange(day: string, range: string): boolean {
   return day >= from && day <= to;
 }
 
+/** Does the range "a..b" share a day with from..to (both inclusive)? */
+export function overlaps(range: string, from: string, to: string): boolean {
+  const [a, b = a] = range.split('..');
+  return a <= to && b >= from;
+}
+
 // ---- Where and what kind of day ----
 
 /**
@@ -132,6 +138,23 @@ export function cityName(city: string): string {
   return city.charAt(0).toUpperCase() + city.slice(1);
 }
 
+/**
+ * Give me a day for a city you picked yourself (not where today's itinerary has you): its
+ * current or next visit, from today on, so that visit's car days and date-bound quests count.
+ */
+export function visitContext(trip: Trip, today: string, city: string): DayContext {
+  const visits = [
+    ...trip.itinerary.filter((s) => s.city === city).map((s) => ({ from: s.from, to: addDays(s.to, -1) })),
+    ...trip.dayTrips.filter((t) => t.city === city).map((t) => ({ from: t.date, to: t.date })),
+  ].sort((x, y) => (x.from < y.from ? -1 : 1));
+  const v = visits.find((x) => x.to >= today) ?? visits[visits.length - 1];
+  if (!v) return { day: today, cities: [city], carDay: false };
+  const from = today > v.from && today <= v.to ? today : v.from;
+  let carDay = false;
+  for (let d = from; d <= v.to; d = addDays(d, 1)) if (isCarDay(trip, d)) carDay = true;
+  return { day: from, until: v.to, cities: [city], carDay };
+}
+
 // ---- Give me a day ----
 
 export interface Answers {
@@ -142,6 +165,8 @@ export interface Answers {
 
 export interface DayContext {
   day: string;
+  /** Last day looked at, when planning a whole visit ahead (date-bound quests in it count). */
+  until?: string;
   cities: string[]; // where you are, plus a day trip if there is one
   carDay: boolean;
 }
@@ -165,7 +190,7 @@ const TIME_LIMIT: Record<Answers['time'], number> = { '1h': 90, half: 240, full:
 export function fits(q: Quest, ctx: DayContext, a: Answers): boolean {
   if (q.status === 'skipped') return false;
   if (q.carOnly && !ctx.carDay) return false;
-  if (q.dateHint && !inRange(ctx.day, q.dateHint)) return false;
+  if (q.dateHint && !overlaps(q.dateHint, ctx.day, ctx.until ?? ctx.day)) return false;
   if (a.weather === 'rain' && q.weather === 'dry') return false;
   if (ENERGY_RANK[q.energy ?? 'low'] > ENERGY_RANK[a.energy]) return false;
   if (durationMinutes(q.duration) > TIME_LIMIT[a.time]) return false;

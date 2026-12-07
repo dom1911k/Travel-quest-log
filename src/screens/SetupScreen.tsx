@@ -1,11 +1,18 @@
-import { CheckCircle2, Circle, AlertCircle } from 'lucide-react';
+import { CheckCircle2, Circle, AlertCircle, Smartphone, Gamepad2 } from 'lucide-react';
 import type { Nav } from '../App';
 import { Button, Card, Screen } from '../components/ui';
-import { Guard, isNative, type GuardStatus } from '../lib/guard';
+import { Guard, isNative, type GuardStatus, type Profile } from '../lib/guard';
 import { permissions, useGuardStatus } from '../lib/useGuardStatus';
+import { useRules } from '../lib/useRules';
+import { STRICT_QUESTION } from './GuardSettingsScreen';
 
 export function SetupScreen({ nav }: { nav: Nav }) {
   const { status } = useGuardStatus();
+  const { r, setR } = useRules();
+  const choose = (profile: Profile) => {
+    if (profile === 'strict' && r?.protected && !confirm(STRICT_QUESTION)) return;
+    void Guard.setRules({ profile }).then(setR);
+  };
   return (
     <Screen title="Guard setup" subtitle="Five switches in Android settings. Each button takes you straight there; come back with the back gesture." onBack={nav.back}>
       {!isNative && (
@@ -13,7 +20,25 @@ export function SetupScreen({ nav }: { nav: Nav }) {
           <p className="text-ink-soft">Running in a browser: permissions only exist in the Android app.</p>
         </Card>
       )}
+      {r && !r.profileChosen && (
+        <Card>
+          <h3 className="text-[17px]">Which device is this?</h3>
+          <p className="mt-0.5 text-[15px] text-ink-soft">
+            The strict device (the Odin) keeps every browser and blocked app closed, with no evening window and no
+            emergency pass. Switching back to the phone profile later takes 24 hours.
+          </p>
+          <div className="mt-3 flex gap-2">
+            <Button className="flex-1" onClick={() => choose('phone')}>
+              <Smartphone size={18} /> My phone
+            </Button>
+            <Button kind="outline" className="flex-1" onClick={() => choose('strict')}>
+              <Gamepad2 size={18} /> Strict device
+            </Button>
+          </div>
+        </Card>
+      )}
       {status && <PermissionList status={status} />}
+      {status && (!status.accessibility || !status.notificationAccess) && (
       <Card className="bg-indigo-soft/60">
         <h3 className="text-base">If Android says “Restricted setting”</h3>
         <p className="mt-1 text-[15px] leading-relaxed text-ink-soft">
@@ -25,6 +50,12 @@ export function SetupScreen({ nav }: { nav: Nav }) {
           Open App info
         </Button>
       </Card>
+      )}
+      {r?.profileChosen && (
+        <p className="px-1 text-[14px] text-ink-soft">
+          This device: {r.rules.profile === 'strict' ? 'strict device' : 'phone'}. Change it under Guard rules.
+        </p>
+      )}
       {status && (
         <p className="px-1 text-[13px] text-ink-faint">
           {status.device} · Android SDK {status.sdk} · app {status.version}

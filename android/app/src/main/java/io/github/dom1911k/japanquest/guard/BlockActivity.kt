@@ -189,6 +189,11 @@ class BlockActivity : AppCompatActivity() {
         finish()
     }
 
+    private fun openWebApp() {
+        startActivity(Intent(this, WebAppActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        finish()
+    }
+
     private fun openPackage(p: String) {
         val i = packageManager.getLaunchIntentForPackage(p) ?: return
         startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -254,9 +259,10 @@ class BlockActivity : AppCompatActivity() {
             content.add(text("One window a day for all blocked apps, running from when you start it.", 13f, INK_FAINT), bottom = 20)
         }
 
-        content.add(sitCard(s), bottom = 16)
+        val strict = s.window.state == GuardRules.WindowState.STRICT
+        if (!strict) content.add(sitCard(s), bottom = 16)
         if (wait == null) content.add(insteadCard(), bottom = 16)
-        content.add(emergencyCard(s), bottom = 24)
+        if (!strict) content.add(emergencyCard(s), bottom = 24)
         if (wait == null) content.add(button("Go to the home screen", primary = false) { goHome() })
     }
 
@@ -268,6 +274,7 @@ class BlockActivity : AppCompatActivity() {
             GuardRules.WindowState.AVAILABLE -> "Your $minutes minutes are ready when you are."
             GuardRules.WindowState.ACTIVE -> "Your $minutes minutes are running."
             GuardRules.WindowState.USED -> "You've had today's $minutes minutes. A new day starts at 04:00."
+            GuardRules.WindowState.STRICT -> "On this device it stays closed. That's what this device is for."
         }
     }
 
@@ -301,6 +308,11 @@ class BlockActivity : AppCompatActivity() {
             })
         }
         c.add(flow, bottom = 6)
+        // A blocked browser: the allowed sites (jpdb) still open in their own screen.
+        if (pkg in Blocklist.browsersCached(this)) {
+            val site = GuardPrefs(this).allowedDomains.sorted().let { d -> d.firstOrNull { it == "jpdb.io" } ?: d.firstOrNull() }
+            if (site != null) c.add(linkButton("Open $site") { openWebApp() })
+        }
         c.add(linkButton("Edit this list") { openMain("guardSettings") })
         return c
     }
@@ -491,13 +503,13 @@ class BlockActivity : AppCompatActivity() {
         /** The blocked package the block screen is showing right now, if it is in front. */
         @Volatile var visibleFor: String? = null
 
-        private val WASHI = Color.parseColor("#F4EFE4")
+        val WASHI = Color.parseColor("#F4EFE4")
         private val PAPER = Color.parseColor("#FBF8F1")
         private val LINE = Color.parseColor("#E2D9C7")
         private val INK = Color.parseColor("#22201C")
         private val INK_SOFT = Color.parseColor("#5B554B")
         private val INK_FAINT = Color.parseColor("#8A8376")
-        private val INDIGO = Color.parseColor("#2F3E66")
+        val INDIGO = Color.parseColor("#2F3E66")
         private val MATCHA = Color.parseColor("#6B7A4B")
     }
 }

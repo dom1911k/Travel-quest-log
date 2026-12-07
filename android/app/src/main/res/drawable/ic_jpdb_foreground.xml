@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Two vocabulary cards, the front one with 日. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#8E9AC0"
+        android:pathData="M45,26 h28 a5,5 0 0 1 5,5 v36 a5,5 0 0 1 -5,5 h-28 a5,5 0 0 1 -5,-5 v-36 a5,5 0 0 1 5,-5 z" />
+    <path
+        android:fillColor="#F4EFE4"
+        android:pathData="M35,34 h28 a5,5 0 0 1 5,5 v36 a5,5 0 0 1 -5,5 h-28 a5,5 0 0 1 -5,-5 v-36 a5,5 0 0 1 5,-5 z" />
+    <path
+        android:strokeColor="#2F3E66"
+        android:strokeWidth="3.5"
+        android:strokeLineJoin="round"
+        android:pathData="M41,45 h16 v24 h-16 z M41,57 h16" />
+</vector>

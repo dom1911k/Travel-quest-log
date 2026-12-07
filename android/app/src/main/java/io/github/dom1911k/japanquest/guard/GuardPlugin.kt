@@ -17,6 +17,8 @@ import com.getcapacitor.Plugin
 import com.getcapacitor.PluginCall
 import com.getcapacitor.PermissionState
 import com.getcapacitor.PluginMethod
+import androidx.activity.result.ActivityResult
+import com.getcapacitor.annotation.ActivityCallback
 import com.getcapacitor.annotation.CapacitorPlugin
 import com.getcapacitor.annotation.Permission
 import com.getcapacitor.annotation.PermissionCallback
@@ -124,20 +126,70 @@ class GuardPlugin : Plugin() {
         }.start()
     }
 
+    // ---- Rules (with the 24-hour rule) ----
+
     @PluginMethod
-    fun getMeditationPackages(call: PluginCall) {
-        val p = GuardPrefs(ctx)
-        call.resolve(
-            JSObject()
-                .put("packages", JSArray(p.meditationPackages.toList()))
-                .put("isDefault", p.meditationIsDefault),
-        )
+    fun getRules(call: PluginCall) = background(call) { rulesJson(Changes.view(ctx)) }
+
+    /** Any of blocked, meditation, domains, eveningStartMin, windowMinutes, sitThresholdMin, profile. */
+    @PluginMethod
+    fun setRules(call: PluginCall) = background(call) {
+        val d = call.data
+        fun set(key: String): Set<String>? = d.optJSONArray(key)?.let { a -> (0 until a.length()).map { a.getString(it) }.toSet() }
+        fun int(key: String): Int? = if (d.has(key)) d.getInt(key) else null
+        val before = Changes.view(ctx)
+        val v = Changes.request(ctx) { t ->
+            t.copy(
+                blocked = set("blocked") ?: t.blocked,
+                meditation = set("meditation") ?: t.meditation,
+                domains = set("domains")?.map { it.trim().lowercase() }?.filter { it.isNotEmpty() }?.toSet() ?: t.domains,
+                eveningStartMin = int("eveningStartMin") ?: t.eveningStartMin,
+                windowMinutes = int("windowMinutes")?.coerceIn(1, 120) ?: t.windowMinutes,
+                sitThresholdMin = int("sitThresholdMin")?.coerceIn(1, 120) ?: t.sitThresholdMin,
+                profile = d.optString("profile").takeIf { it == ChangeRules.PHONE || it == ChangeRules.STRICT } ?: t.profile,
+            )
+        }
+        if (d.has("profile")) GuardPrefs(ctx).profileChosen = true
+        val newIds = v.pending.map { it.id }.toSet() - before.pending.map { it.id }.toSet()
+        rulesJson(v).put("delayed", JSONArray(v.pending.filter { it.id in newIds }.map { Changes.toJson(it) }))
     }
 
     @PluginMethod
-    fun setMeditationPackages(call: PluginCall) {
-        val list = call.getArray("packages")?.toList<String>() ?: return call.reject("packages missing")
-        GuardPrefs(ctx).meditationPackages = list.toSet()
+    fun cancelPending(call: PluginCall) = background(call) { rulesJson(Changes.cancel(ctx, call.getString("id") ?: "")) }
+
+    @PluginMethod
+    fun releaseGuard(call: PluginCall) = background(call) { rulesJson(Changes.release(ctx)) }
+
+    @PluginMethod
+    fun armGuard(call: PluginCall) = background(call) { rulesJson(Changes.arm(ctx)) }
+
+    @PluginMethod
+    fun setInstead(call: PluginCall) = background(call) {
+        call.getArray("instead")?.toList<String>()?.let { GuardPrefs(ctx).instead = it }
+        rulesJson(Changes.view(ctx))
+    }
+
+    private fun rulesJson(v: Changes.View): JSObject {
+        val p = GuardPrefs(ctx)
+        return JSObject()
+            .put("rules", Changes.rulesJson(v.target))
+            .put("current", Changes.rulesJson(v.current))
+            .put("pending", JSONArray(v.pending.map { Changes.toJson(it) }))
+            .put("protected", v.protected)
+            .put("released", p.released)
+            .put("profileChosen", p.profileChosen)
+            .put("instead", JSArray(p.instead))
+            .put("meditationIsDefault", p.meditationIsDefault)
+            .put("deviceAdmin", ctx.getSystemService(DevicePolicyManager::class.java).isAdminActive(adminComponent(ctx)))
+    }
+
+    // ---- Allowed web apps (jpdb) ----
+
+    @PluginMethod
+    fun openWebApp(call: PluginCall) {
+        val i = Intent(ctx, WebAppActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        call.getString("url")?.let { i.putExtra(WebAppActivity.EXTRA_URL, it) }
+        ctx.startActivity(i)
         call.resolve()
     }
 
@@ -185,6 +237,7 @@ class GuardPlugin : Plugin() {
             .put("nextWaitMs", s.nextWaitMs)
             .put("timer", timerJson())
             .put("guardOn", accessibilityEnabled(ctx))
+            .put("profile", p.profile)
     }
 
     // ---- Sit timer ----
@@ -226,41 +279,46 @@ class GuardPlugin : Plugin() {
             .put("minutes", p.timerDurationMs / 60_000)
     }
 
-    // ---- Blocklist and settings ----
+    // ---- Export / import ----
 
     @PluginMethod
-    fun getBlocklist(call: PluginCall) = background(call) {
-        JSObject().put("packages", JSArray(GuardPrefs(ctx).blocked.sorted()))
+    fun exportNative(call: PluginCall) = background(call) { JSObject.fromJSONObject(DataTransfer.nativeJson(ctx)) }
+
+    @PluginMethod
+    fun importNative(call: PluginCall) = background(call) {
+        val data = call.getObject("data") ?: JSObject()
+        JSObject.fromJSONObject(DataTransfer.importNative(ctx, data))
     }
 
+    /** Shares an export through the share sheet: {name, text, zip} (zip adds the photos). */
     @PluginMethod
-    fun setBlocklist(call: PluginCall) {
-        val list = call.getArray("packages")?.toList<String>() ?: return call.reject("packages missing")
-        GuardPrefs(ctx).blocked = list.toSet()
-        GuardAccessibilityService.recheck()
-        call.resolve()
+    fun shareExport(call: PluginCall) = background(call) {
+        val name = call.getString("name") ?: "japan-quest.json"
+        val text = call.getString("text") ?: "{}"
+        val zip = call.getBoolean("zip", false) == true
+        val file = if (zip) DataTransfer.writeZip(ctx, name, text) else DataTransfer.writeJson(ctx, name, text)
+        DataTransfer.share(ctx, file, if (zip) "application/zip" else "application/json")
+        JSObject().put("bytes", file.length())
     }
 
+    /** Opens the file picker for a .json or .zip export; resolves with its JSON text. */
     @PluginMethod
-    fun getGuardSettings(call: PluginCall) {
-        val p = GuardPrefs(ctx)
-        call.resolve(
-            JSObject()
-                .put("eveningStartMin", p.eveningStartMin)
-                .put("windowMinutes", p.windowMinutes)
-                .put("sitThresholdMin", p.sitThresholdMin)
-                .put("instead", JSArray(p.instead)),
-        )
+    fun pickImport(call: PluginCall) {
+        val i = Intent(Intent.ACTION_OPEN_DOCUMENT)
+            .addCategory(Intent.CATEGORY_OPENABLE)
+            .setType("*/*")
+            .putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("application/json", "application/zip", "application/octet-stream", "text/plain"))
+        startActivityForResult(call, i, "importPicked")
     }
 
-    @PluginMethod
-    fun setGuardSettings(call: PluginCall) {
-        val p = GuardPrefs(ctx)
-        call.getInt("eveningStartMin")?.let { p.eveningStartMin = it }
-        call.getInt("sitThresholdMin")?.let { p.sitThresholdMin = it }
-        call.getArray("instead")?.toList<String>()?.let { p.instead = it }
-        GuardAccessibilityService.recheck()
-        getGuardSettings(call)
+    @ActivityCallback
+    private fun importPicked(call: PluginCall?, result: ActivityResult) {
+        if (call == null) return
+        val uri = result.data?.data ?: return call.resolve(JSObject().put("cancelled", true))
+        background(call) {
+            val (text, photos) = DataTransfer.read(ctx, uri)
+            JSObject().put("text", text).put("photos", photos)
+        }
     }
 
     // ---- Guard log ----

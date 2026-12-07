@@ -5,10 +5,12 @@ import { Button, Card, Screen } from '../components/ui';
 import { QuestCard } from '../components/QuestCard';
 import { pickForToday, pickForTomorrow } from '../lib/db';
 import { mapsHref } from '../lib/maps';
-import { cityName, suggest, type Answers, type Quest } from '../lib/trip';
-import { useDayRecord, useQuests, useToday } from '../lib/useToday';
+import { cityName, suggest, tripCities, visitContext, type Answers, type DayContext, type Quest } from '../lib/trip';
+import { useDayRecord, useQuests, useToday, useTrip } from '../lib/useToday';
 
 const MAX_SHUFFLES = 2;
+
+const shortDay = (day: string) => new Date(`${day}T12:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
 
 const QUESTIONS: { key: keyof Answers; label: string; options: { v: string; label: string }[] }[] = [
   { key: 'weather', label: 'Weather', options: [{ v: 'dry', label: 'Dry' }, { v: 'rain', label: 'Rain' }] },
@@ -18,7 +20,10 @@ const QUESTIONS: { key: keyof Answers; label: string; options: { v: string; labe
 
 export function GiveMeADayScreen({ nav, forTomorrow = false }: { nav: Nav; forTomorrow?: boolean }) {
   const t = useToday();
+  const { trip } = useTrip();
   const quests = useQuests();
+  // null: where the itinerary (or Settings) has you that day; otherwise a city you picked.
+  const [city, setCity] = useState<string | null>(null);
   const info = t ? (forTomorrow ? t.tomorrow : t.today) : undefined;
   // What's already picked for today and tomorrow isn't suggested again ("Something else").
   const todayRec = useDayRecord(t?.today.day ?? '');
@@ -31,7 +36,11 @@ export function GiveMeADayScreen({ nav, forTomorrow = false }: { nav: Nav; forTo
 
   const complete = a.weather && a.energy && a.time ? (a as Answers) : null;
   const answersKey = complete ? `${complete.weather}/${complete.energy}/${complete.time}` : '';
-  const ctx = useMemo(() => (info ? { day: info.day, cities: info.cities, carDay: info.carDay } : null), [info?.day, info?.cities.join(), info?.carDay]); // eslint-disable-line react-hooks/exhaustive-deps
+  const ctx = useMemo<DayContext | null>(() => {
+    if (!info) return null;
+    if (city && trip && !info.cities.includes(city)) return visitContext(trip, info.day, city);
+    return { day: info.day, cities: info.cities, carDay: info.carDay };
+  }, [info?.day, info?.cities.join(), info?.carDay, city, trip]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // New answers: a fresh set of suggestions (not on every quest update).
   useEffect(() => {
@@ -55,15 +64,32 @@ export function GiveMeADayScreen({ nav, forTomorrow = false }: { nav: Nav; forTo
     nav.back();
   };
 
-  const where = info ? info.cities.map(cityName).join(' + ') : '';
+  const here = info ? info.cities.map(cityName).join(' + ') : '';
+  const where = ctx ? ctx.cities.map(cityName).join(' + ') : '';
+  const others = trip && info ? tripCities(trip).filter((c) => !info.cities.includes(c)) : [];
+  const chip = (on: boolean) =>
+    `min-h-11 rounded-full border px-4 text-[15px] font-semibold ${on ? 'border-indigo bg-indigo text-paper' : 'border-line text-ink-soft active:bg-line/40'}`;
 
   return (
     <Screen
       title={forTomorrow ? 'Tomorrow’s one thing' : 'Give me a day'}
-      subtitle={info ? `${where}${info.carDay ? ' · car day' : ''}` : ''}
+      subtitle={ctx ? `${where}${ctx.until ? ` · ${shortDay(ctx.day)}–${shortDay(ctx.until)}` : ''}${ctx.carDay ? (ctx.until ? ' · has car days' : ' · car day') : ''}` : ''}
       onBack={nav.back}
     >
       <Card className="space-y-4">
+        <div>
+          <p className="mb-2 text-[14px] font-semibold text-ink-soft">Where</p>
+          <div className="flex flex-wrap gap-2">
+            <button onClick={() => setCity(null)} className={chip(!city)}>
+              {here}
+            </button>
+            {others.map((c) => (
+              <button key={c} onClick={() => setCity(c)} className={chip(city === c)}>
+                {cityName(c)}
+              </button>
+            ))}
+          </div>
+        </div>
         {QUESTIONS.map((qn) => (
           <div key={qn.key}>
             <p className="mb-2 text-[14px] font-semibold text-ink-soft">{qn.label}</p>
@@ -94,7 +120,7 @@ export function GiveMeADayScreen({ nav, forTomorrow = false }: { nav: Nav; forTo
       {complete &&
         results?.map((q) => (
           <Card key={q.id}>
-            <QuestCard q={q} why showCity={info ? info.cities.length > 1 : false} />
+            <QuestCard q={q} why showCity={ctx ? ctx.cities.length > 1 : false} />
             <div className="mt-3 flex gap-2">
               <Button className="flex-1" onClick={() => void choose(q)}>
                 This one

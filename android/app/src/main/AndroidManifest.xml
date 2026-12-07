@@ -38,6 +38,24 @@
             android:theme="@style/BlockTheme"
             android:windowSoftInputMode="adjustResize" />
 
+        <!-- jpdb (and any other allowed site) in its own window, with its own launcher icon. -->
+        <activity
+            android:name=".guard.WebAppActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|density"
+            android:exported="true"
+            android:icon="@mipmap/ic_jpdb"
+            android:label="jpdb"
+            android:launchMode="singleTask"
+            android:roundIcon="@mipmap/ic_jpdb"
+            android:taskAffinity="${applicationId}.jpdb"
+            android:theme="@style/BlockTheme"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
         <!-- The in-app sit timer: keeps counting with the screen off and rings a bell. -->
         <service
             android:name=".guard.TimerService"

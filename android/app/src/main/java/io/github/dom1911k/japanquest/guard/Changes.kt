@@ -1,0 +1,159 @@
+package io.github.dom1911k.japanquest.guard
+
+import android.app.admin.DevicePolicyManager
+import android.content.Context
+import io.github.dom1911k.japanquest.guard.ChangeRules.Change
+import io.github.dom1911k.japanquest.guard.ChangeRules.Kind
+import io.github.dom1911k.japanquest.guard.ChangeRules.Pending
+import io.github.dom1911k.japanquest.guard.ChangeRules.Rules
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.UUID
+
+/**
+ * Applies rule changes with the 24-hour rule (see [ChangeRules]) and keeps the waiting ones.
+ * While the guard isn't protecting itself (released, or the accessibility service is off) every
+ * change applies at once.
+ */
+object Changes {
+    private val lock = Any()
+
+    fun isProtected(ctx: Context): Boolean = !GuardPrefs(ctx).released && GuardPlugin.accessibilityEnabled(ctx)
+
+    data class View(val current: Rules, val target: Rules, val pending: List<Pending>, val protected: Boolean)
+
+    fun view(ctx: Context, now: Long = System.currentTimeMillis()): View = synchronized(lock) {
+        applyDue(ctx, now)
+        val p = GuardPrefs(ctx)
+        val pending = read(p)
+        val current = p.rules
+        View(current, ChangeRules.target(current, pending), pending, isProtected(ctx))
+    }
+
+    /** Ask for new rules: [edit] gets the target (what the screens show) and returns your wish. */
+    fun request(ctx: Context, edit: (Rules) -> Rules): View = synchronized(lock) {
+        val now = System.currentTimeMillis()
+        applyDue(ctx, now)
+        val p = GuardPrefs(ctx)
+        val pending = read(p)
+        val current = p.rules
+        val next = edit(ChangeRules.target(current, pending))
+        if (!isProtected(ctx)) {
+            p.rules = next
+            write(p, pending.filter { it.change.kind == Kind.RELEASE })
+        } else {
+            val (applied, delayed) = ChangeRules.split(current, next)
+            p.rules = applied
+            write(p, ChangeRules.reconcile(pending, next, delayed, now) { UUID.randomUUID().toString() })
+        }
+        GuardAccessibilityService.recheck()
+        view(ctx, now)
+    }
+
+    fun cancel(ctx: Context, id: String): View = synchronized(lock) {
+        val p = GuardPrefs(ctx)
+        write(p, read(p).filter { it.id != id })
+        view(ctx)
+    }
+
+    /** "Release the guard": starts the 24 hours (or releases at once if nothing is protected). */
+    fun release(ctx: Context): View = synchronized(lock) {
+        val p = GuardPrefs(ctx)
+        val pending = read(p)
+        if (!isProtected(ctx)) {
+            releaseNow(ctx)
+        } else if (pending.none { it.change.kind == Kind.RELEASE }) {
+            val now = System.currentTimeMillis()
+            write(p, pending + Pending(UUID.randomUUID().toString(), Change(Kind.RELEASE), now, now + ChangeRules.DELAY_MS))
+            GuardLog.append(ctx, "protection") { put("what", "release_started") }
+        }
+        view(ctx)
+    }
+
+    /** Guard again after a release. Stricter, so at once. */
+    fun arm(ctx: Context): View = synchronized(lock) {
+        val p = GuardPrefs(ctx)
+        if (p.released) {
+            p.released = false
+            GuardLog.append(ctx, "protection") { put("what", "armed") }
+        }
+        view(ctx)
+    }
+
+    /** Applies whatever has waited long enough. Cheap when nothing is waiting. */
+    fun applyDue(ctx: Context, now: Long = System.currentTimeMillis()) = synchronized(lock) {
+        val p = GuardPrefs(ctx)
+        val pending = read(p)
+        if (pending.isEmpty()) return@synchronized
+        val (due, waiting) = if (isProtected(ctx)) ChangeRules.due(pending, now) else pending to emptyList()
+        if (due.isEmpty()) return@synchronized
+        var rules = p.rules
+        for (d in due) {
+            if (d.change.kind == Kind.RELEASE) releaseNow(ctx) else rules = ChangeRules.apply(rules, d.change)
+        }
+        p.rules = rules
+        // A release makes everything else go through too.
+        if (p.released && waiting.isNotEmpty()) {
+            p.rules = waiting.fold(p.rules) { r, w -> ChangeRules.apply(r, w.change) }
+            write(p, emptyList())
+        } else {
+            write(p, waiting)
+        }
+        GuardAccessibilityService.recheck()
+    }
+
+    private fun releaseNow(ctx: Context) {
+        val p = GuardPrefs(ctx)
+        p.released = true
+        GuardLog.append(ctx, "protection") { put("what", "released") }
+        try {
+            val dpm = ctx.getSystemService(DevicePolicyManager::class.java)
+            val admin = GuardPlugin.adminComponent(ctx)
+            if (dpm.isAdminActive(admin)) dpm.removeActiveAdmin(admin)
+        } catch (e: Exception) {
+            DiagLog.service(ctx, "remove_admin_failed: ${e.message}")
+        }
+    }
+
+    // ---- JSON ----
+
+    private fun read(p: GuardPrefs): List<Pending> = try {
+        val a = JSONArray(p.pendingJson)
+        (0 until a.length()).mapNotNull { i -> fromJson(a.getJSONObject(i)) }
+    } catch (_: Exception) {
+        emptyList()
+    }
+
+    private fun write(p: GuardPrefs, list: List<Pending>) {
+        p.pendingJson = JSONArray(list.map { toJson(it) }).toString()
+    }
+
+    fun toJson(x: Pending): JSONObject = JSONObject()
+        .put("id", x.id)
+        .put("kind", x.change.kind.name)
+        .put("values", JSONArray(x.change.values))
+        .put("number", x.change.number)
+        .put("createdAt", x.createdAt)
+        .put("dueAt", x.dueAt)
+
+    private fun fromJson(o: JSONObject): Pending? = try {
+        val v = o.optJSONArray("values") ?: JSONArray()
+        Pending(
+            o.getString("id"),
+            Change(Kind.valueOf(o.getString("kind")), (0 until v.length()).map { v.getString(it) }, o.optInt("number")),
+            o.getLong("createdAt"),
+            o.getLong("dueAt"),
+        )
+    } catch (_: Exception) {
+        null
+    }
+
+    fun rulesJson(r: Rules): JSONObject = JSONObject()
+        .put("blocked", JSONArray(r.blocked.sorted()))
+        .put("meditation", JSONArray(r.meditation.sorted()))
+        .put("domains", JSONArray(r.domains.sorted()))
+        .put("eveningStartMin", r.eveningStartMin)
+        .put("windowMinutes", r.windowMinutes)
+        .put("sitThresholdMin", r.sitThresholdMin)
+        .put("profile", r.profile)
+}

@@ -23,7 +23,7 @@ object GuardRules {
         return if (isTiredHours(localHour)) maxOf(base, TIRED_WAIT) else base
     }
 
-    enum class WindowState { NEEDS_SIT, TOO_EARLY, AVAILABLE, ACTIVE, USED }
+    enum class WindowState { NEEDS_SIT, TOO_EARLY, AVAILABLE, ACTIVE, USED, STRICT }
 
     data class Window(val state: WindowState, val endsAt: Long = 0, val opensAt: Long = 0)
 

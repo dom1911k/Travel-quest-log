@@ -16,6 +16,7 @@ import {
   stayOn,
   suggest,
   tripFromSeed,
+  visitContext,
   type Answers,
   type Quest,
   type Seed,
@@ -183,5 +184,21 @@ describe('rhythm facts', () => {
     expect(ago('2026-12-12', '2026-12-15')).toBe('3 days ago');
     expect(ago('2026-12-14', '2026-12-15')).toBe('yesterday');
     expect(ago('2026-12-15', '2026-12-15')).toBe('today');
+  });
+});
+
+describe('give me a day for another city', () => {
+  it('plans the next visit, with its car days and date-bound quests', () => {
+    const c = visitContext(trip, '2026-12-07', 'kirishima');
+    expect(c).toEqual({ day: '2026-12-18', until: '2026-12-20', cities: ['kirishima'], carDay: true });
+    expect(visitContext(trip, '2026-12-07', 'tokyo').day).toBe('2026-12-10');
+    expect(visitContext(trip, '2026-12-15', 'kagoshima')).toMatchObject({ day: '2026-12-15', until: '2026-12-17', carDay: false });
+    expect(visitContext(trip, '2026-12-20', 'tokyo')).toMatchObject({ day: '2027-01-07', until: '2027-01-10' });
+    expect(visitContext(trip, '2026-12-07', 'niigata')).toMatchObject({ day: '2026-12-12', until: '2026-12-12' });
+    const shonan = visitContext(trip, '2026-12-07', 'shonan');
+    const quests = mergeQuests([], (seed as Seed).quests!, 0).quests;
+    const shirasu = quests.find((q) => q.id === 'sho-shirasu')!;
+    expect(fits(shirasu, shonan, { weather: 'dry', energy: 'high', time: 'full' })).toBe(true);
+    expect(fits(shirasu, { ...shonan, day: '2027-01-01', until: undefined }, { weather: 'dry', energy: 'high', time: 'full' })).toBe(false);
   });
 });

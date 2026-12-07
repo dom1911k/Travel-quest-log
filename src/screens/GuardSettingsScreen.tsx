@@ -1,28 +1,41 @@
 import { useEffect, useState } from 'react';
 import { Plus, X } from 'lucide-react';
 import type { Nav } from '../App';
+import { DelayedNotice, PendingList } from '../components/PendingList';
 import { Button, Card, Screen } from '../components/ui';
-import { Guard, type GuardSettings } from '../lib/guard';
+import { Guard, type PendingChange, type Profile } from '../lib/guard';
 import { hhmm, parseHhmm } from '../lib/format';
+import { useRules } from '../lib/useRules';
 
 const THRESHOLDS = [10, 15, 20, 30];
+export const STRICT_QUESTION =
+  'On this device, strict mode takes away the evening window and the emergency pass right now. Going back to the phone profile takes 24 hours. Switch to strict?';
+const LENGTHS = [10, 15, 20, 30];
+
+interface Draft {
+  windowMinutes: number;
+  sitThresholdMin: number;
+  profile: Profile;
+  instead: string[];
+}
 
 export function GuardSettingsScreen({ nav }: { nav: Nav }) {
-  const [s, setS] = useState<GuardSettings | null>(null);
+  const { r, setR } = useRules();
+  const [s, setS] = useState<Draft | null>(null);
   const [start, setStart] = useState('18:00');
   const [item, setItem] = useState('');
   const [dirty, setDirty] = useState(false);
+  const [delayed, setDelayed] = useState<PendingChange[]>();
 
   useEffect(() => {
-    void Guard.getGuardSettings().then((r) => {
-      setS(r);
-      setStart(hhmm(r.eveningStartMin));
-    });
-  }, []);
+    if (!r || dirty) return;
+    setS({ windowMinutes: r.rules.windowMinutes, sitThresholdMin: r.rules.sitThresholdMin, profile: r.rules.profile, instead: r.instead });
+    setStart(hhmm(r.rules.eveningStartMin));
+  }, [r, dirty]);
 
-  if (!s) return <Screen title="Guard rules" onBack={nav.back}>{null}</Screen>;
+  if (!s || !r) return <Screen title="Guard rules" onBack={nav.back}>{null}</Screen>;
 
-  const change = (patch: Partial<GuardSettings>) => {
+  const change = (patch: Partial<Draft>) => {
     setS({ ...s, ...patch });
     setDirty(true);
   };
@@ -38,12 +51,52 @@ export function GuardSettingsScreen({ nav }: { nav: Nav }) {
 
   const save = async () => {
     if (startMin === null) return;
-    await Guard.setGuardSettings({ eveningStartMin: startMin, sitThresholdMin: s.sitThresholdMin, instead: s.instead });
-    nav.back();
+    if (s.profile === 'strict' && r.current.profile !== 'strict' && r.protected && !confirm(STRICT_QUESTION)) return;
+    await Guard.setInstead({ instead: s.instead });
+    const res = await Guard.setRules({
+      eveningStartMin: startMin,
+      windowMinutes: s.windowMinutes,
+      sitThresholdMin: s.sitThresholdMin,
+      profile: s.profile,
+    });
+    setR(res);
+    setDirty(false);
+    if (res.delayed?.length) setDelayed(res.delayed);
+    else nav.back();
   };
 
+  const strict = s.profile === 'strict';
+  const chip = (on: boolean) =>
+    `min-h-12 flex-1 rounded-xl border text-[15px] font-semibold ${on ? 'border-indigo bg-indigo-soft text-indigo' : 'border-line text-ink-soft'}`;
+
   return (
-    <Screen title="Guard rules" onBack={nav.back}>
+    <Screen
+      title="Guard rules"
+      subtitle={r.protected ? 'Stricter changes apply at once. Looser ones (earlier, longer, lower, back to the phone profile) wait 24 hours.' : undefined}
+      onBack={nav.back}
+    >
+      <DelayedNotice delayed={delayed} />
+      <PendingList r={r} setR={setR} kinds={['EVENING_START', 'WINDOW_MINUTES', 'SIT_THRESHOLD', 'PROFILE']} />
+
+      <Card>
+        <h3 className="text-[17px]">This device</h3>
+        <p className="mt-0.5 text-[15px] text-ink-soft">
+          {strict
+            ? 'Strict: every browser and every blocked app stays closed. No evening window, no emergency pass.'
+            : 'Phone: one evening window after the sit, and the emergency pass for real needs.'}
+        </p>
+        <div className="mt-3 flex gap-2">
+          <button onClick={() => change({ profile: 'phone' })} className={chip(!strict)}>
+            Phone
+          </button>
+          <button onClick={() => change({ profile: 'strict' })} className={chip(strict)}>
+            Strict device
+          </button>
+        </div>
+      </Card>
+
+      {!strict && (
+      <>
       <Card>
         <h3 className="text-[17px]">Evening window opens at</h3>
         <p className="mt-0.5 text-[15px] text-ink-soft">
@@ -58,6 +111,18 @@ export function GuardSettingsScreen({ nav }: { nav: Nav }) {
           }}
           className="mt-3 min-h-12 rounded-xl border border-line bg-white px-3 text-[18px] tabular-nums outline-none focus:border-indigo/50"
         />
+      </Card>
+
+      <Card>
+        <h3 className="text-[17px]">Evening window length</h3>
+        <p className="mt-0.5 text-[15px] text-ink-soft">One window a day, for all blocked apps together.</p>
+        <div className="mt-3 flex gap-2">
+          {LENGTHS.map((m) => (
+            <button key={m} onClick={() => change({ windowMinutes: m })} className={chip(s.windowMinutes === m)}>
+              {m} min
+            </button>
+          ))}
+        </div>
       </Card>
 
       <Card>
@@ -77,6 +142,8 @@ export function GuardSettingsScreen({ nav }: { nav: Nav }) {
           ))}
         </div>
       </Card>
+      </>
+      )}
 
       <Card>
         <h3 className="text-[17px]">“Instead, maybe”</h3>

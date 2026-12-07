@@ -20,6 +20,10 @@ export function describeEntry(e: LogEntry): { title: string; detail?: string } {
         : { title: `Pass cancelled: ${e.app}`, detail: `Left after ${countdown(e.waitedMs ?? 0)} of ${countdown(e.waitMs)}. “${e.reason}”` };
     case 'timer_stopped':
       return { title: 'Timer ended early', detail: `${Math.floor(e.sat_ms / 60_000)} of ${e.minutes} min` };
+    case 'protection':
+      return {
+        title: { release_started: 'Release started (24 hours)', released: 'Guard released', armed: 'Guarding again' }[e.what] ?? e.what,
+      };
     default:
       return { title: (e as { type: string }).type };
   }

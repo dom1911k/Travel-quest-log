@@ -14,8 +14,8 @@ Quest data and the itinerary live in [`seed-quests.json`](seed-quests.json).
 |---|---|---|
 | 0 | Skeleton, CI, GuardPlugin, permission onboarding, **diagnostic screen** | ✅ |
 | 1 | Blocklist, block screen, sit verification, evening window, emergency pass, guard log | ✅ |
-| 2 | Today screen, seed import, Give me a day, quest list, quick-add, done with note and photo | ✅ this build |
-| 3 | jpdb WebView, escape protection, strict profile, souvenirs, trip log, weekly review, export | next |
+| 2 | Today screen, seed import, Give me a day, quest list, quick-add, done with note and photo | ✅ |
+| 3 | jpdb WebView, escape protection, strict profile, souvenirs, trip log, weekly review, export | ✅ this build |
 
 ---
 
@@ -110,6 +110,32 @@ Never uninstall to update: that deletes the data.
   optional map link). Done asks for an optional one-line memory and a photo.
 - The bundled seed is merged on first launch and whenever an update changes it; Settings →
   Import a quests file merges a newer file. Both merge by id and keep your statuses and notes.
+
+## The rest (milestone 3)
+
+- **jpdb:** its own launcher icon (**jpdb**) and its own window: a web screen that only opens the
+  allowed sites (default `jpdb.io`, subdomains included). Stays logged in; pull down to refresh.
+  The block screen links to it when a browser is blocked. Settings → Allowed sites.
+- **The 24-hour rule:** while the guard is on, anything that loosens it waits a day: unblocking an
+  app, an earlier evening window, a longer window, a lower sit threshold, another meditation app,
+  another allowed site, leaving the strict profile. Stricter changes apply at once. Waiting changes
+  show with a countdown and can be cancelled (cancelling is instant).
+- **Escape protection:** the accessibility service sends you home from Japan Quest's App info page,
+  its Accessibility switch, its device-admin page and its uninstall dialog (matched on the page's
+  texts plus the app's name; the rest of Settings is untouched). The device admin stops a plain
+  uninstall. Settings → Escape protection → **Release the guard** starts 24 hours, cancellable;
+  after that the bounce and the device admin let go and every change applies at once.
+- **Strict device** (the Odin): chosen on first run (Guard setup) or under Guard rules. Every
+  browser and every blocked app stays closed: no evening window, no emergency pass. Going back to
+  the phone profile waits 24 hours.
+- **Log tab:** finished quests with their memory and photo, and journal-page photos, by day.
+  **This week:** days with a sit, evening windows, emergency passes with their reasons, quests
+  done, onsen and sento. No scores.
+- **Omiyage tab:** person, idea, kind, city, cost in yen, bought or not, optionally where; the
+  total spent and what's still to go.
+- **Settings → Export and import:** everything as JSON (photos by name) or as a zip with the
+  photos, through the share sheet; restore from either. Restoring replaces the trip data; guard
+  settings go through the 24-hour rule like any other change, and the guard log is merged.
 
 ## Testing on the Pixel
 

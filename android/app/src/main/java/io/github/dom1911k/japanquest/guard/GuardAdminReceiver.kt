@@ -10,6 +10,10 @@ class GuardAdminReceiver : DeviceAdminReceiver() {
         DiagLog.service(context, "device_admin_enabled")
     }
 
+    // Shown if someone gets to the deactivate button despite the Settings bounce.
+    override fun onDisableRequested(context: Context, intent: Intent): CharSequence =
+        "Japan Quest is guarding itself. Use \"Release the guard\" in the app instead; it takes 24 hours."
+
     override fun onDisabled(context: Context, intent: Intent) {
         DiagLog.service(context, "device_admin_disabled")
     }

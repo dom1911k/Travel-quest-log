@@ -68,6 +68,51 @@ class GuardPrefs(ctx: Context) {
         } ?: DEFAULT_INSTEAD
         set(v) = prefs.edit().putString("instead", JSONArray(v.map { it.trim() }.filter { it.isNotEmpty() }).toString()).apply()
 
+    // ---- Profile, allowed sites, escape protection ----
+
+    /** "phone" (default) or "strict" (no window, no pass, all browsers blocked). */
+    var profile: String
+        get() = prefs.getString("profile", ChangeRules.PHONE) ?: ChangeRules.PHONE
+        set(v) = prefs.edit().putString("profile", if (v == ChangeRules.STRICT) v else ChangeRules.PHONE).apply()
+
+    val strict: Boolean get() = profile == ChangeRules.STRICT
+
+    var profileChosen: Boolean
+        get() = prefs.getBoolean("profile_chosen", false)
+        set(v) = prefs.edit().putBoolean("profile_chosen", v).apply()
+
+    /** Sites the in-app web screen may open (subdomains included). */
+    var allowedDomains: Set<String>
+        get() = prefs.getStringSet("allowed_domains", null)?.toSet() ?: DEFAULT_DOMAINS
+        set(v) = prefs.edit().putStringSet("allowed_domains", v.toSet()).apply()
+
+    /** After "Release the guard" ran its 24 hours: no Settings bounce, no device admin, no delays. */
+    var released: Boolean
+        get() = prefs.getBoolean("released", false)
+        set(v) = prefs.edit().putBoolean("released", v).apply()
+
+    /** Changes waiting out their 24 hours, as JSON (see [Changes]). */
+    var pendingJson: String
+        get() = prefs.getString("pending", "[]") ?: "[]"
+        set(v) {
+            prefs.edit().putString("pending", v).commit()
+        }
+
+    var rules: ChangeRules.Rules
+        get() = ChangeRules.Rules(blocked, meditationPackages, allowedDomains, eveningStartMin, windowMinutes, sitThresholdMin, profile)
+        set(r) {
+            if (r.blocked != blocked) blocked = r.blocked
+            if (r.meditation != meditationPackages) meditationPackages = r.meditation
+            if (r.domains != allowedDomains) allowedDomains = r.domains
+            if (r.eveningStartMin != eveningStartMin) eveningStartMin = r.eveningStartMin
+            if (r.windowMinutes != windowMinutes) windowMinutes = r.windowMinutes
+            if (r.sitThresholdMin != sitThresholdMin) sitThresholdMin = r.sitThresholdMin
+            if (r.profile != profile) profile = r.profile
+        }
+
+    /** Every setting and state value, for export. */
+    fun dump(): Map<String, *> = prefs.all
+
     // ---- Unlock state ----
 
     var windowDay: String?
@@ -107,6 +152,7 @@ class GuardPrefs(ctx: Context) {
         private const val KEY_MED = "meditation_packages"
         private const val KEY_BLOCKED = "blocked_packages"
         private const val KEY_KNOWN_BROWSERS = "known_browsers"
+        val DEFAULT_DOMAINS = setOf("jpdb.io")
         val DEFAULT_INSTEAD = listOf(
             "Read on the e-reader",
             "An audiobook",

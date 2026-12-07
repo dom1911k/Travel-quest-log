@@ -111,7 +111,48 @@ export interface ExitRow {
   process: string;
 }
 
-export type WindowState = 'NEEDS_SIT' | 'TOO_EARLY' | 'AVAILABLE' | 'ACTIVE' | 'USED';
+export type WindowState = 'NEEDS_SIT' | 'TOO_EARLY' | 'AVAILABLE' | 'ACTIVE' | 'USED' | 'STRICT';
+
+export type Profile = 'phone' | 'strict';
+
+/** The rules that the 24-hour rule covers (see ChangeRules.kt). */
+export interface Rules {
+  blocked: string[];
+  meditation: string[];
+  domains: string[];
+  eveningStartMin: number;
+  windowMinutes: number;
+  sitThresholdMin: number;
+  profile: Profile;
+}
+
+export type PendingKind = 'UNBLOCK' | 'ADD_MEDITATION' | 'ADD_DOMAIN' | 'EVENING_START' | 'WINDOW_MINUTES' | 'SIT_THRESHOLD' | 'PROFILE' | 'RELEASE';
+
+export interface PendingChange {
+  id: string;
+  kind: PendingKind;
+  values: string[];
+  number: number;
+  createdAt: number;
+  dueAt: number;
+}
+
+export interface RulesState {
+  /** What you asked for: the rules once everything waiting has gone through. */
+  rules: Rules;
+  /** What applies right now. */
+  current: Rules;
+  pending: PendingChange[];
+  /** Delays apply (the guard is on and not released). */
+  protected: boolean;
+  released: boolean;
+  profileChosen: boolean;
+  instead: string[];
+  meditationIsDefault: boolean;
+  deviceAdmin: boolean;
+  /** From setRules: the changes this call had to put on the 24-hour wait. */
+  delayed?: PendingChange[];
+}
 
 export interface TimerState {
   running: boolean;
@@ -128,13 +169,7 @@ export interface GuardState {
   nextWaitMs: number;
   timer: TimerState;
   guardOn: boolean;
-}
-
-export interface GuardSettings {
-  eveningStartMin: number;
-  windowMinutes: number;
-  sitThresholdMin: number;
-  instead: string[];
+  profile: Profile;
 }
 
 export type LogEntry = { t: number; day: string; tz: string } & (
@@ -142,7 +177,14 @@ export type LogEntry = { t: number; day: string; tz: string } & (
   | { type: 'window'; minutes: number }
   | { type: 'pass'; outcome: 'granted' | 'cancelled'; pkg: string; app: string; reason: string; waitMs: number; waitedMs?: number }
   | { type: 'timer_stopped'; minutes: number; sat_ms: number }
+  | { type: 'protection'; what: 'release_started' | 'released' | 'armed' }
 );
+
+/** The guard's part of an export (opaque to the web side). */
+export interface NativeExport {
+  prefs: Record<string, unknown>;
+  log: LogEntry[];
+}
 
 /** Pages the native side can ask for (block screen links, timer notification). */
 export type NativePage = 'sit' | 'guardSettings' | 'today';
@@ -151,8 +193,17 @@ interface GuardPlugin {
   getStatus(): Promise<GuardStatus>;
   openSetting(o: { kind: SettingKind }): Promise<void>;
   listApps(o?: { icons?: boolean }): Promise<{ apps: InstalledApp[] }>;
-  getMeditationPackages(): Promise<{ packages: string[]; isDefault: boolean }>;
-  setMeditationPackages(o: { packages: string[] }): Promise<void>;
+  getRules(): Promise<RulesState>;
+  setRules(o: Partial<Rules>): Promise<RulesState>;
+  cancelPending(o: { id: string }): Promise<RulesState>;
+  releaseGuard(): Promise<RulesState>;
+  armGuard(): Promise<RulesState>;
+  setInstead(o: { instead: string[] }): Promise<RulesState>;
+  openWebApp(o?: { url?: string }): Promise<void>;
+  exportNative(): Promise<NativeExport>;
+  importNative(o: { data: NativeExport }): Promise<{ logAdded: number; delayed: number }>;
+  shareExport(o: { name: string; text: string; zip: boolean }): Promise<{ bytes: number }>;
+  pickImport(): Promise<{ text?: string; photos?: number; cancelled?: boolean }>;
   getDiagnostics(o?: { from?: number }): Promise<Diagnostics>;
   clearDiagnostics(): Promise<void>;
   getState(): Promise<GuardState>;
@@ -160,10 +211,6 @@ interface GuardPlugin {
   confirmSit(o: { where: string }): Promise<GuardState & { ok: boolean }>;
   startTimer(o: { minutes: number }): Promise<TimerState>;
   stopTimer(): Promise<void>;
-  getBlocklist(): Promise<{ packages: string[] }>;
-  setBlocklist(o: { packages: string[] }): Promise<void>;
-  getGuardSettings(): Promise<GuardSettings>;
-  setGuardSettings(o: Partial<Omit<GuardSettings, 'windowMinutes'>>): Promise<GuardSettings>;
   getLog(): Promise<{ entries: LogEntry[] }>;
   takeLaunchPage(): Promise<{ page?: NativePage | null }>;
   addListener(event: 'navigate', fn: (e: { page: NativePage }) => void): Promise<PluginListenerHandle>;
@@ -196,10 +243,48 @@ const webStub: GuardPlugin = {
       ],
     };
   },
-  async getMeditationPackages() {
-    return { packages: ['com.spotlightsix.zentimerlite2'], isDefault: true };
+  async getRules() {
+    return stubRules();
   },
-  async setMeditationPackages() {},
+  async setRules(o) {
+    stub.rules = { ...stub.rules, ...o };
+    return { ...stubRules(), delayed: [] };
+  },
+  async cancelPending({ id }) {
+    stub.pending = stub.pending.filter((p) => p.id !== id);
+    return stubRules();
+  },
+  async releaseGuard() {
+    const now = Date.now();
+    stub.pending = [...stub.pending, { id: 'r', kind: 'RELEASE', values: [], number: 0, createdAt: now, dueAt: now + 86_400_000 }];
+    return stubRules();
+  },
+  async armGuard() {
+    return stubRules();
+  },
+  async setInstead({ instead }) {
+    stub.instead = instead;
+    return stubRules();
+  },
+  async openWebApp() {
+    window.open('https://jpdb.io', '_blank');
+  },
+  async exportNative() {
+    return { prefs: { stub: true }, log: [] };
+  },
+  async importNative() {
+    return { logAdded: 0, delayed: 0 };
+  },
+  async shareExport({ name, text }) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+    a.download = name;
+    a.click();
+    return { bytes: text.length };
+  },
+  async pickImport() {
+    return { cancelled: true };
+  },
   async getDiagnostics() {
     const now = Date.now();
     return {
@@ -239,19 +324,6 @@ const webStub: GuardPlugin = {
   async stopTimer() {
     stub.timerEndsAt = 0;
   },
-  async getBlocklist() {
-    return { packages: stub.blocked };
-  },
-  async setBlocklist({ packages }) {
-    stub.blocked = packages;
-  },
-  async getGuardSettings() {
-    return { ...stub.settings };
-  },
-  async setGuardSettings(o) {
-    stub.settings = { ...stub.settings, ...o };
-    return { ...stub.settings };
-  },
   async getLog() {
     return { entries: [] };
   },
@@ -268,14 +340,32 @@ const stub = {
   windowStartedAt: 0,
   timerEndsAt: 0,
   timerMinutes: 0,
-  blocked: ['com.android.chrome'],
-  settings: {
+  rules: {
+    blocked: ['com.android.chrome'],
+    meditation: ['com.spotlightsix.zentimerlite2'],
+    domains: ['jpdb.io'],
     eveningStartMin: 18 * 60,
     windowMinutes: 15,
     sitThresholdMin: 15,
-    instead: ['Read on the e-reader', 'An audiobook', 'Write 1 journal page', 'Walk to the konbini', "Today's quest", 'A sento'],
-  } as GuardSettings,
+    profile: 'phone',
+  } as Rules,
+  pending: [] as PendingChange[],
+  instead: ['Read on the e-reader', 'An audiobook', 'Write 1 journal page', 'Walk to the konbini', "Today's quest", 'A sento'],
 };
+
+function stubRules(): RulesState {
+  return {
+    rules: { ...stub.rules },
+    current: { ...stub.rules },
+    pending: [...stub.pending],
+    protected: true,
+    released: false,
+    profileChosen: true,
+    instead: [...stub.instead],
+    meditationIsDefault: true,
+    deviceAdmin: false,
+  };
+}
 
 function stubState(): GuardState {
   const now = Date.now();
@@ -294,6 +384,7 @@ function stubState(): GuardState {
     nextWaitMs: 60_000,
     timer: { running: timerRunning, endsAt: timerRunning ? stub.timerEndsAt : 0, minutes: stub.timerMinutes },
     guardOn: false,
+    profile: stub.rules.profile,
   };
 }
 

@@ -5,10 +5,15 @@ import { TodayScreen } from './screens/TodayScreen';
 import { SettingsScreen } from './screens/SettingsScreen';
 import { SetupScreen } from './screens/SetupScreen';
 import { DiagnosticsScreen } from './screens/DiagnosticsScreen';
-import { MeditationAppsScreen } from './screens/MeditationAppsScreen';
-import { LaterScreen } from './screens/LaterScreen';
+
+import { LogScreen } from './screens/LogScreen';
+import { ReviewScreen } from './screens/ReviewScreen';
+import { OmiyageScreen } from './screens/OmiyageScreen';
+import { DataScreen } from './screens/DataScreen';
+import { ProtectionScreen } from './screens/ProtectionScreen';
+import { AllowedSitesScreen } from './screens/AllowedSitesScreen';
 import { SitScreen } from './screens/SitScreen';
-import { BlockedAppsScreen } from './screens/BlockedAppsScreen';
+import { BlockedAppsScreen, MeditationAppsScreen } from './screens/BlockedAppsScreen';
 import { GuardSettingsScreen } from './screens/GuardSettingsScreen';
 import { GuardLogScreen } from './screens/GuardLogScreen';
 import { Guard, type NativePage } from './lib/guard';
@@ -29,7 +34,11 @@ export type Page =
   | 'guardLog'
   | 'giveMeADay'
   | 'quest'
-  | 'city';
+  | 'city'
+  | 'review'
+  | 'data'
+  | 'protection'
+  | 'sites';
 
 type Params = Record<string, string>;
 interface Entry {
@@ -115,10 +124,15 @@ export function App() {
   else if (page === 'giveMeADay') content = <GiveMeADayScreen nav={nav} forTomorrow={params.for === 'tomorrow'} />;
   else if (page === 'quest') content = <QuestScreen nav={nav} id={params.id} />;
   else if (page === 'city') content = <CityScreen nav={nav} />;
+  else if (page === 'review') content = <ReviewScreen nav={nav} />;
+  else if (page === 'data') content = <DataScreen nav={nav} />;
+  else if (page === 'protection') content = <ProtectionScreen nav={nav} />;
+  else if (page === 'sites') content = <AllowedSitesScreen nav={nav} />;
   else if (tab === 'today') content = <TodayScreen nav={nav} />;
   else if (tab === 'settings') content = <SettingsScreen nav={nav} />;
   else if (tab === 'quests') content = <QuestsScreen nav={nav} />;
-  else content = <LaterScreen tab={tab} />;
+  else if (tab === 'log') content = <LogScreen nav={nav} />;
+  else content = <OmiyageScreen nav={nav} />;
 
   return (
     <div className="min-h-full">

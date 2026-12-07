@@ -1,6 +1,8 @@
 import Dexie, { type EntityTable } from 'dexie';
 import seedJson from '../../seed-quests.json';
 import { addDays, dayKey, mergeQuests, tripFromSeed, type Category, type Quest, type Seed, type Trip } from './trip';
+import type { Omiyage } from './journal';
+import type { Backup } from './backup';
 
 /** One guard day's own record: the habit strip and the day's one thing. */
 export interface DayRecord {
@@ -24,12 +26,16 @@ export const db = new Dexie('japanquest') as Dexie & {
   quests: EntityTable<Quest, 'id'>;
   days: EntityTable<DayRecord, 'day'>;
   meta: EntityTable<Meta, 'key'>;
+  omiyage: EntityTable<Omiyage, 'id'>;
 };
 
 db.version(1).stores({
   quests: 'id, city, category, status, doneAt',
   days: 'day',
   meta: 'key',
+});
+db.version(2).stores({
+  omiyage: 'id, bought',
 });
 
 export async function getMeta<T>(key: string, fallback: T): Promise<T> {
@@ -105,3 +111,35 @@ export async function quickAdd(o: { title: string; category: Category; city: str
 }
 
 export const deleteQuest = (id: string) => db.quests.delete(id);
+
+// ---- Omiyage ----
+
+export async function saveOmiyage(o: Omit<Omiyage, 'id' | 'addedAt'> & { id?: string; addedAt?: number }): Promise<string> {
+  const id = o.id ?? `om-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
+  const old = o.id ? await db.omiyage.get(o.id) : undefined;
+  const boughtAt = o.bought ? (old?.boughtAt ?? Date.now()) : undefined;
+  await db.omiyage.put({ ...o, id, addedAt: o.addedAt ?? old?.addedAt ?? Date.now(), boughtAt });
+  return id;
+}
+
+export const toggleBought = async (o: Omiyage) => saveOmiyage({ ...o, bought: !o.bought });
+export const deleteOmiyage = (id: string) => db.omiyage.delete(id);
+
+// ---- Export / import ----
+
+export async function exportWeb(): Promise<Backup['web']> {
+  const [quests, days, omiyage, meta] = await Promise.all([db.quests.toArray(), db.days.toArray(), db.omiyage.toArray(), db.meta.toArray()]);
+  return { quests, days, omiyage, meta };
+}
+
+/** Replaces quests, days, omiyage and settings with an export's. */
+export async function importWeb(web: Backup['web']): Promise<void> {
+  await db.transaction('rw', [db.quests, db.days, db.omiyage, db.meta], async () => {
+    await Promise.all([db.quests.clear(), db.days.clear(), db.omiyage.clear(), db.meta.clear()]);
+    await db.quests.bulkPut(web.quests as Quest[]);
+    await db.days.bulkPut(web.days as DayRecord[]);
+    await db.omiyage.bulkPut(web.omiyage as Omiyage[]);
+    await db.meta.bulkPut(web.meta as Meta[]);
+  });
+}
+

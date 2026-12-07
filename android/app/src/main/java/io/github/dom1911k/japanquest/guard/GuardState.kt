@@ -84,12 +84,16 @@ object GuardState {
 
     fun window(ctx: Context, sat: Boolean, now: Long = System.currentTimeMillis()): GuardRules.Window {
         val p = GuardPrefs(ctx)
+        if (p.strict) return GuardRules.Window(GuardRules.WindowState.STRICT)
         return GuardRules.window(now, zone(), sat, p.eveningStartMin, p.windowMinutes, p.windowDay, p.windowStartedAt)
     }
 
     /** Fast path for the accessibility service: no usage query (an ACTIVE window doesn't depend on the sit). */
-    fun unlockedUntil(ctx: Context, pkg: String, now: Long = System.currentTimeMillis()): Long =
-        GuardRules.unlockedUntil(pkg, now, window(ctx, sat = false, now = now), GuardPrefs(ctx).passUnlocks)
+    fun unlockedUntil(ctx: Context, pkg: String, now: Long = System.currentTimeMillis()): Long {
+        val p = GuardPrefs(ctx)
+        if (p.strict) return 0L
+        return GuardRules.unlockedUntil(pkg, now, window(ctx, sat = false, now = now), p.passUnlocks)
+    }
 
     fun nextWaitMs(ctx: Context, now: Long = System.currentTimeMillis()): Long {
         val day = DayClock.dayKey(now, zone())
@@ -99,6 +103,7 @@ object GuardState {
 
     fun snapshot(ctx: Context): Snapshot {
         val now = System.currentTimeMillis()
+        Changes.applyDue(ctx, now)
         val day = DayClock.dayKey(now, zone())
         val sit = sit(ctx, now)
         return Snapshot(now, day, sit, window(ctx, sit.sat, now), GuardLog.passesGranted(ctx, day), nextWaitMs(ctx, now))
@@ -121,6 +126,7 @@ object GuardState {
     fun grantPass(ctx: Context, pkg: String, reason: String, waitMs: Long) {
         val now = System.currentTimeMillis()
         val p = GuardPrefs(ctx)
+        if (p.strict) return // the strict device has no emergency pass
         p.passUnlocks = p.passUnlocks + (pkg to now + GuardRules.PASS_UNLOCK_MS)
         GuardLog.append(ctx, "pass") {
             put("outcome", "granted")

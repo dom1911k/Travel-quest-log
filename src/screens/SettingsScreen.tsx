@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Activity, Ban, ChevronRight, FileUp, Flower2, MapPinned, NotebookText, ShieldCheck, SlidersHorizontal } from 'lucide-react';
+import { Activity, Ban, ChevronRight, FileUp, Flower2, Globe, HardDriveDownload, LockKeyhole, MapPinned, NotebookText, ShieldCheck, SlidersHorizontal } from 'lucide-react';
 import type { Nav } from '../App';
 import { RowButton, Screen } from '../components/ui';
 import { UpdateCard } from '../components/Updates';
@@ -10,12 +10,15 @@ import { hhmm } from '../lib/format';
 import { db, importSeed } from '../lib/db';
 import { cityName, type Seed } from '../lib/trip';
 import { useToday } from '../lib/useToday';
+import { waitLeft } from '../lib/pending';
+import { useRules } from '../lib/useRules';
 
 export function SettingsScreen({ nav }: { nav: Nav }) {
   const { status } = useGuardStatus();
   const [med, setMed] = useState<string>('');
   const [blocked, setBlocked] = useState<string>('');
   const [rules, setRules] = useState<string>('');
+  const { r } = useRules();
   const t = useToday();
   const questCount = useLiveQuery(() => db.quests.count(), []);
   const file = useRef<HTMLInputElement>(null);
@@ -35,16 +38,32 @@ export function SettingsScreen({ nav }: { nav: Nav }) {
   };
 
   useEffect(() => {
+    if (!r) return;
     void (async () => {
-      const [{ packages }, { apps }] = await Promise.all([Guard.getMeditationPackages(), Guard.listApps({ icons: false })]);
-      const names = packages.map((p) => apps.find((a) => a.pkg === p)?.label ?? p);
+      const { apps } = await Guard.listApps({ icons: false });
+      const name = (p: string) => apps.find((a) => a.pkg === p)?.label ?? p;
+      const g = r.rules;
+      const names = g.meditation.map(name);
       setMed(names.length ? names.join(', ') : 'None found yet');
-      const [b, g] = await Promise.all([Guard.getBlocklist(), Guard.getGuardSettings()]);
-      const blockedNames = b.packages.map((p) => apps.find((a) => a.pkg === p)?.label ?? p).sort((x, y) => x.localeCompare(y));
+      const blockedNames = g.blocked.map(name).sort((x, y) => x.localeCompare(y));
       setBlocked(blockedNames.length ? `${blockedNames.length}: ${blockedNames.join(', ')}` : 'None');
-      setRules(`Window from ${hhmm(g.eveningStartMin)} · sit after ${g.sitThresholdMin} min`);
+      setRules(
+        g.profile === 'strict'
+          ? 'Strict device: no window, no pass'
+          : `${g.windowMinutes} min from ${hhmm(g.eveningStartMin)} · sit after ${g.sitThresholdMin} min`,
+      );
     })();
-  }, []);
+  }, [r]);
+
+  const release = r?.pending.find((p) => p.kind === 'RELEASE');
+  const waiting = r ? r.pending.filter((p) => p.kind !== 'RELEASE').length : 0;
+  const protection = !r
+    ? '…'
+    : r.released
+      ? 'Released'
+      : release
+        ? `Releasing in ${waitLeft(release.dueAt, Date.now())}`
+        : `${r.protected ? 'On' : 'Starts once Accessibility is on'}${waiting ? ` · ${waiting} change${waiting > 1 ? 's' : ''} waiting` : ''}`;
 
   return (
     <Screen title="Settings">
@@ -89,6 +108,22 @@ export function SettingsScreen({ nav }: { nav: Nav }) {
         </span>
         <ChevronRight size={20} className="text-ink-faint" />
       </RowButton>
+      <RowButton onClick={() => nav.open('sites')}>
+        <Globe size={22} className="text-indigo" />
+        <span className="min-w-0 flex-1">
+          <span className="block text-[16px] font-semibold">Allowed sites</span>
+          <span className="block truncate text-[14px] text-ink-soft">{r ? r.rules.domains.join(', ') || 'None' : '…'} · in their own screen</span>
+        </span>
+        <ChevronRight size={20} className="text-ink-faint" />
+      </RowButton>
+      <RowButton onClick={() => nav.open('protection')}>
+        <LockKeyhole size={22} className="text-indigo" />
+        <span className="flex-1">
+          <span className="block text-[16px] font-semibold">Escape protection</span>
+          <span className="block text-[14px] text-ink-soft">{protection}</span>
+        </span>
+        <ChevronRight size={20} className="text-ink-faint" />
+      </RowButton>
       <RowButton onClick={() => nav.open('guardLog')}>
         <NotebookText size={22} className="text-indigo" />
         <span className="flex-1">
@@ -102,6 +137,14 @@ export function SettingsScreen({ nav }: { nav: Nav }) {
         <span className="flex-1">
           <span className="block text-[16px] font-semibold">Meditation apps</span>
           <span className="block text-[14px] text-ink-soft">{med || '…'}</span>
+        </span>
+        <ChevronRight size={20} className="text-ink-faint" />
+      </RowButton>
+      <RowButton onClick={() => nav.open('data')}>
+        <HardDriveDownload size={22} className="text-indigo" />
+        <span className="flex-1">
+          <span className="block text-[16px] font-semibold">Export and import</span>
+          <span className="block text-[14px] text-ink-soft">All your data as a file, with or without photos</span>
         </span>
         <ChevronRight size={20} className="text-ink-faint" />
       </RowButton>
