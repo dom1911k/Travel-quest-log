@@ -13,23 +13,71 @@ import android.webkit.WebViewClient
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
+import androidx.browser.customtabs.CustomTabColorSchemeParams
+import androidx.browser.customtabs.CustomTabsClient
+import androidx.browser.customtabs.CustomTabsIntent
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 
 /**
- * A browser for a few allowed sites only (jpdb.io by default), so reviewing vocabulary works while
- * Chrome is blocked. Anything outside the allowlist does not open. Has its own launcher icon.
+ * jpdb (and any other allowed site) while the browsers are blocked. Has its own launcher icon.
+ *
+ * By default it opens a Chrome Custom Tab: Chrome's own login, so "Sign in with Google" works (Google
+ * refuses sign-in inside embedded web views). The guard lets the tab through only while its toolbar
+ * shows an allowed site or Google's sign-in (see [WebHosts]). With [EXTRA_BUILTIN] (or without a
+ * Custom Tab browser) it uses its own allowlisted web view instead.
  */
 class WebAppActivity : AppCompatActivity() {
     private lateinit var web: WebView
     private lateinit var swipe: SwipeRefreshLayout
     private var domains: Set<String> = emptySet()
+    private var builtin = false
+    private var resumes = 0
 
-    @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         domains = GuardPrefs(this).allowedDomains
+        builtin = intent.getBooleanExtra(EXTRA_BUILTIN, false) || savedInstanceState?.getBoolean(EXTRA_BUILTIN) == true
+        if (!builtin) {
+            if (savedInstanceState != null) resumes = 1 // the tab is already open above us
+            else if (!openTab(intent.getStringExtra(EXTRA_URL)?.takeIf { allowed(Uri.parse(it)) } ?: home())) builtin = true
+            if (!builtin) return
+        }
+        setUpWebView(savedInstanceState)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // Back from the Custom Tab: nothing to show underneath.
+        if (!builtin && ++resumes >= 2) finish()
+    }
+
+    private fun openTab(url: String): Boolean {
+        val pkg = listOf("com.android.chrome").firstOrNull { packageManager.getLaunchIntentForPackage(it) != null }
+            ?: CustomTabsClient.getPackageName(this, null)
+            ?: return false
+        return try {
+            val colors = CustomTabColorSchemeParams.Builder()
+                .setToolbarColor(BlockActivity.WASHI)
+                .setNavigationBarColor(BlockActivity.WASHI)
+                .build()
+            val tab = CustomTabsIntent.Builder()
+                .setDefaultColorSchemeParams(colors)
+                .setShowTitle(true)
+                .setUrlBarHidingEnabled(false) // the guard reads the toolbar
+                .setShareState(CustomTabsIntent.SHARE_STATE_OFF)
+                .build()
+            tab.intent.setPackage(pkg)
+            tab.launchUrl(this, Uri.parse(url))
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun setUpWebView(savedInstanceState: Bundle?) {
 
         web = WebView(this)
         swipe = SwipeRefreshLayout(this)
@@ -91,7 +139,7 @@ class WebAppActivity : AppCompatActivity() {
 
     private fun allowed(uri: Uri): Boolean {
         if (uri.scheme != "https" && uri.scheme != "http") return uri.toString() == "about:blank"
-        val host = uri.host?.lowercase() ?: return false
+        val host = uri.host?.lowercase()?.removePrefix("www.") ?: return false
         return domains.any { host == it || host.endsWith(".$it") }
     }
 
@@ -103,20 +151,22 @@ class WebAppActivity : AppCompatActivity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
-        web.saveState(outState)
+        outState.putBoolean(EXTRA_BUILTIN, builtin)
+        if (builtin) web.saveState(outState)
     }
 
     override fun onPause() {
-        CookieManager.getInstance().flush()
+        if (builtin) CookieManager.getInstance().flush()
         super.onPause()
     }
 
     override fun onDestroy() {
-        web.destroy()
+        if (builtin) web.destroy()
         super.onDestroy()
     }
 
     companion object {
         const val EXTRA_URL = "url"
+        const val EXTRA_BUILTIN = "builtin"
     }
 }

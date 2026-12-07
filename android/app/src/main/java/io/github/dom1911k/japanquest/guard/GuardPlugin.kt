@@ -189,6 +189,10 @@ class GuardPlugin : Plugin() {
     fun openWebApp(call: PluginCall) {
         val i = Intent(ctx, WebAppActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         call.getString("url")?.let { i.putExtra(WebAppActivity.EXTRA_URL, it) }
+        if (call.getBoolean("builtin", false) == true) {
+            // A separate document, so it doesn't land on top of an open jpdb tab.
+            i.putExtra(WebAppActivity.EXTRA_BUILTIN, true).addFlags(Intent.FLAG_ACTIVITY_MULTIPLE_TASK or Intent.FLAG_ACTIVITY_NEW_DOCUMENT)
+        }
         ctx.startActivity(i)
         call.resolve()
     }

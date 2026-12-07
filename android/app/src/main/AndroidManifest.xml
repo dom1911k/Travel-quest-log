@@ -45,7 +45,6 @@
             android:exported="true"
             android:icon="@mipmap/ic_jpdb"
             android:label="jpdb"
-            android:launchMode="singleTask"
             android:roundIcon="@mipmap/ic_jpdb"
             android:taskAffinity="${applicationId}.jpdb"
             android:theme="@style/BlockTheme"

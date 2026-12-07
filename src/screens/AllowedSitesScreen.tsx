@@ -29,12 +29,15 @@ export function AllowedSitesScreen({ nav }: { nav: Nav }) {
   return (
     <Screen
       title="Allowed sites"
-      subtitle="These open in Japan Quest's own web screen (and from the jpdb icon) while the browsers are blocked. Nothing else loads there."
+      subtitle="The jpdb icon opens these in a Chrome tab, with your Chrome login (Google sign-in works). The guard lets that tab stay only on these sites and Google's sign-in page."
       onBack={nav.back}
     >
       <Button className="w-full" onClick={() => void Guard.openWebApp()}>
         <Globe size={18} /> Open jpdb
       </Button>
+      <button onClick={() => void Guard.openWebApp({ builtin: true })} className="w-full text-center text-[14px] font-semibold text-indigo">
+        Or open in the built-in screen (email login only)
+      </button>
       <DelayedNotice delayed={delayed} />
       <PendingList r={r} setR={setR} kinds={['ADD_DOMAIN']} />
       <Card>

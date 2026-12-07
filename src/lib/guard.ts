@@ -199,7 +199,7 @@ interface GuardPlugin {
   releaseGuard(): Promise<RulesState>;
   armGuard(): Promise<RulesState>;
   setInstead(o: { instead: string[] }): Promise<RulesState>;
-  openWebApp(o?: { url?: string }): Promise<void>;
+  openWebApp(o?: { url?: string; builtin?: boolean }): Promise<void>;
   exportNative(): Promise<NativeExport>;
   importNative(o: { data: NativeExport }): Promise<{ logAdded: number; delayed: number }>;
   shareExport(o: { name: string; text: string; zip: boolean }): Promise<{ bytes: number }>;

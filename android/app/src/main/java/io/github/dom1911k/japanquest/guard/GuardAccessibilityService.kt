@@ -26,6 +26,8 @@ class GuardAccessibilityService : AccessibilityService() {
     private val handler = Handler(Looper.getMainLooper())
     private var lastKey = ""
     private var currentPkg: String? = null
+    private var currentActivity: String? = null
+    private var tabSince = 0L
     private var imePkg: String? = null
     private var imeCheckedAt = 0L
     private var receiversOn = false
@@ -109,6 +111,13 @@ class GuardAccessibilityService : AccessibilityService() {
         }
         safely {
             if (pkg == SYSTEM_UI || pkg == ime()) return@safely // shade, volume, keyboard: the app behind stays in front
+            val cls = event.className?.toString() ?: ""
+            if (pkg != currentPkg) currentActivity = null
+            // Popups and menus also send window events; only an activity changes what's in front.
+            if (cls.endsWith("Activity") && cls != currentActivity) {
+                currentActivity = cls
+                if (isCustomTab(cls)) tabSince = System.currentTimeMillis()
+            }
             currentPkg = pkg
             evaluate(pkg)
         }
@@ -125,7 +134,40 @@ class GuardAccessibilityService : AccessibilityService() {
             handler.postDelayed(recheckRunnable, until - now + 300)
             return
         }
+        if (customTabMayStay(pkg, now)) return
         block(pkg)
+    }
+
+    private fun isCustomTab(cls: String?) = cls != null && cls.contains(".customtabs.")
+
+    /**
+     * A Chrome Custom Tab (jpdb's own icon opens one) may stay while its toolbar shows an allowed
+     * site or Google's sign-in. Checked again every couple of seconds, since following a link
+     * changes the page without a window event. Unknown (toolbar not drawn yet) gets 3 seconds.
+     */
+    private fun customTabMayStay(pkg: String, now: Long): Boolean {
+        if (!isCustomTab(currentActivity)) return false
+        val host = customTabHost(pkg)
+        val ok = when {
+            host != null -> WebHosts.allowed(host, GuardPrefs(this).allowedDomains)
+            else -> now - tabSince < 3000
+        }
+        if (!ok) {
+            DiagLog.service(this, "custom_tab_blocked: ${host ?: "unknown host"}")
+            return false
+        }
+        // Keep looking while the screen is on (SCREEN_ON rechecks when it comes back).
+        if (getSystemService(android.os.PowerManager::class.java).isInteractive) {
+            handler.postDelayed(recheckRunnable, if (host == null) 400L else 1500L)
+        }
+        return true
+    }
+
+    private fun customTabHost(pkg: String): String? {
+        val root = rootInActiveWindow ?: return null
+        if (root.packageName?.toString() != pkg) return null
+        return root.findAccessibilityNodeInfosByViewId("$pkg:id/url_bar")
+            .firstNotNullOfOrNull { n -> n.text?.toString()?.let { WebHosts.hostOf(it) } }
     }
 
     private fun block(pkg: String) {
