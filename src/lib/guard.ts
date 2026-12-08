@@ -235,7 +235,6 @@ export interface ReminderSettings {
 /** What the reminder needs to know about today (mirrored to the native side). */
 export interface ReminderState {
   day: string;
-  journal: boolean;
   picked: boolean;
   photos: number;
   starred: boolean;
@@ -243,6 +242,8 @@ export interface ReminderState {
   tripEnd: string;
   /** From the itinerary: on these days the reminder comes at 23:15. */
   workdays: string[];
+  /** Every to-do: its due days from today on (assuming nothing more is ticked), today's tick, its own time. */
+  todos: { id: string; title: string; due: string[]; done: boolean; remindMin?: number }[];
 }
 
 interface GuardPlugin {
@@ -270,6 +271,8 @@ interface GuardPlugin {
   getReminder(): Promise<ReminderSettings>;
   setReminder(o: { on?: boolean; minute?: number }): Promise<ReminderSettings>;
   setReminderState(o: ReminderState): Promise<void>;
+  exactAlarms(): Promise<{ allowed: boolean }>;
+  openExactAlarms(): Promise<void>;
   openWebApp(o?: { url?: string; builtin?: boolean }): Promise<void>;
   exportNative(): Promise<NativeExport>;
   importNative(o: { data: NativeExport }): Promise<{ logAdded: number; delayed: number }>;
@@ -381,6 +384,10 @@ const webStub: GuardPlugin = {
     return { ...stub.reminder };
   },
   async setReminderState() {},
+  async exactAlarms() {
+    return { allowed: true };
+  },
+  async openExactAlarms() {},
   async openWebApp() {
     window.open('https://jpdb.io', '_blank');
   },

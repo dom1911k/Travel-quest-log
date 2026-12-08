@@ -189,7 +189,24 @@ class GuardPlugin : Plugin() {
         JSObject.fromJSONObject(Reminder.json(ctx))
     }
 
-    /** {day, journal, picked, photos, starred, tripStart, tripEnd}: what the reminder needs to know. */
+    /** Exact alarms for to-do reminders: allowed? (Android 12+ asks the user.) */
+    @PluginMethod
+    fun exactAlarms(call: PluginCall) = background(call) { JSObject().put("allowed", TodoReminders.exactAllowed(ctx)) }
+
+    /** Opens the system page where exact alarms are allowed for this app. */
+    @PluginMethod
+    fun openExactAlarms(call: PluginCall) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            runCatching {
+                activity.startActivity(
+                    Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, android.net.Uri.parse("package:${ctx.packageName}")),
+                )
+            }
+        }
+        call.resolve()
+    }
+
+    /** {day, picked, photos, starred, tripStart, tripEnd, workdays, todos}: what the reminders need to know. */
     @PluginMethod
     fun setReminderState(call: PluginCall) = background(call) {
         Reminder.setState(ctx, call.data.toString())

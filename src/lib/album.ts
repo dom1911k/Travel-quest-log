@@ -13,11 +13,20 @@ export interface Moment {
   collectionId?: string;
 }
 
+/** A photo taken with a to-do (other than the journal page, which has its own fields). */
+export interface TodoPhoto {
+  path: string;
+  at: number;
+  /** The to-do's title when the photo was taken. */
+  title: string;
+}
+
 /** The parts of a day record the album reads. */
 export interface DayLike {
   day: string;
   journalPhoto?: string;
   journalAt?: number;
+  todoPhotos?: Record<string, TodoPhoto>;
   /** Photo of the day: one per day. */
   star?: string;
 }
@@ -103,6 +112,7 @@ export function albumPhotos(
   }
   for (const d of days) {
     if (d.journalPhoto) out.push({ path: d.journalPhoto, day: d.day, at: journalTime(d), city: cityOf(d.day), kind: 'journal', title: 'Journal page' });
+    for (const p of Object.values(d.todoPhotos ?? {})) out.push({ path: p.path, day: d.day, at: p.at, city: cityOf(d.day), kind: 'journal', title: p.title });
   }
   return out.sort((a, b) => a.at - b.at);
 }
@@ -112,7 +122,7 @@ export function albumPhotos(
 export type Entry =
   | { kind: 'moment'; at: number; moment: Moment }
   | { kind: 'quest'; at: number; quest: Quest }
-  | { kind: 'journal'; at: number; photo: string };
+  | { kind: 'journal'; at: number; photo: string; title?: string };
 
 export interface AlbumDay {
   day: string;
@@ -176,7 +186,10 @@ export function chapters(
   for (const m of moments) dayOf(m.day).entries.push({ kind: 'moment', at: m.at, moment: m });
   const done = quests.filter((q) => q.status === 'done' && q.doneAt);
   for (const q of done) dayOf(dayKey(q.doneAt!)).entries.push({ kind: 'quest', at: q.doneAt!, quest: q });
-  for (const d of days) if (d.journalPhoto) dayOf(d.day).entries.push({ kind: 'journal', at: journalTime(d), photo: d.journalPhoto });
+  for (const d of days) {
+    if (d.journalPhoto) dayOf(d.day).entries.push({ kind: 'journal', at: journalTime(d), photo: d.journalPhoto });
+    for (const p of Object.values(d.todoPhotos ?? {})) dayOf(d.day).entries.push({ kind: 'journal', at: p.at, photo: p.path, title: p.title });
+  }
   for (const d of byDay.values()) {
     d.entries.sort((a, b) => a.at - b.at);
     // A star on a photo that's gone doesn't count.

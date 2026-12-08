@@ -21,7 +21,8 @@ Quest data and the itinerary live in [`seed-quests.json`](seed-quests.json).
 | Round 2 · C | Polish: scroll position, remembered answers, tabs, haptics, evening palette | ✅ |
 | Round 3 · A | Stability: rescued camera shots, thumbnails, error screens, daily backup, smaller fixes | ✅ |
 | Round 3 · B | Photo quests that fit naturally: on the way, keep an eye out, quick done, collections from anywhere | ✅ |
-| Round 3 · C | Polish: in-app confirmations, Undo, Today by time of day, album landing and sticky chapters, viewer gestures, skeletons, big fonts | ✅ this build |
+| Round 3 · C | Polish: in-app confirmations, Undo, Today by time of day, album landing and sticky chapters, viewer gestures, skeletons, big fonts | ✅ |
+| Round 4 · A | Your own to-dos, each with its own rhythm and reminder | ✅ this build |
 
 ---
 
@@ -268,6 +269,32 @@ Never uninstall to update: that deletes the data.
   only appear if loading takes longer than a moment.
 - **Big fonts:** quest titles and reasons wrap in full (no "…"), checked at about twice the normal
   text size. Every button is at least 44 px.
+
+## Round 4, part A: your own to-dos
+
+The habit strip is now yours: **Settings → To-dos**.
+
+- **Add, rename, reorder (drag the handle) and delete.** Deleting asks first and has Undo; past
+  days keep their ticks.
+- **Rhythm, in plain words:** every day · every [2] days, starting [date] (a fixed rhythm: Dec 10,
+  12, 14…) · [3] days after I last did it (floating) · on chosen weekdays. Under it, the next five
+  due dates, so you can see it's right before saving.
+- **Show on:** all days, work days only or days off only (from the itinerary's work days).
+- **Keep it until done:** a missed one stays on the next days with a quiet "since yesterday" or
+  "since Mon". No red, no warning.
+- **Reminder:** a quiet notification at its time on due days, only while it isn't ticked. The
+  text is just the title. Each to-do has its own, so they don't replace each other. The first
+  time you set one, the app asks whether Android may use exact alarms (so a pill reminder
+  doesn't drift); without that they can come a few minutes late.
+- **Photo:** a camera next to the tick, like the journal page. Photos go to the Album.
+- **Today** shows the sit (the guard's own, always first and not editable) and only the to-dos
+  due today, in your order. "Not today: …" folds away the rest. Open it to tick one early: for
+  "days after the last time" that starts the count again; a fixed rhythm stays where it is (the
+  early tick counts for its next day).
+- The **evening reminder** lists the open to-dos by name instead of "1 journal page".
+- Your old habits became the first three to-dos ("Moved 15 min", "1 journal page" with its photo,
+  "Laptop stayed packed" on days off), with every past tick kept. Older backups restore the same
+  way.
 
 ## Testing on the Pixel
 

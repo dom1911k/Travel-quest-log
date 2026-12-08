@@ -10,7 +10,7 @@ export const thumbPath = (path: string) => (isAppPhoto(path) ? `photos/thumbs/${
 export interface PhotoRefs {
   quests: { photos?: string[]; photo?: string }[];
   moments: { photos: string[] }[];
-  days: { journalPhoto?: string }[];
+  days: { journalPhoto?: string; todoPhotos?: Record<string, { path: string }> }[];
 }
 
 export function referenced(r: PhotoRefs): Set<string> {
@@ -20,7 +20,10 @@ export function referenced(r: PhotoRefs): Set<string> {
     if (q.photo) s.add(q.photo);
   }
   for (const m of r.moments) m.photos.forEach((p) => s.add(p));
-  for (const d of r.days) if (d.journalPhoto) s.add(d.journalPhoto);
+  for (const d of r.days) {
+    if (d.journalPhoto) s.add(d.journalPhoto);
+    for (const p of Object.values(d.todoPhotos ?? {})) s.add(p.path);
+  }
   return s;
 }
 

@@ -154,7 +154,7 @@ function Viewer({ state, onClose }: { state: { items: AlbumPhoto[]; index: numbe
     setDy(0);
   };
 
-  const label = item.kind === 'journal' ? 'Journal page' : (item.title ?? (item.kind === 'moment' ? 'Moment' : ''));
+  const label = item.kind === 'journal' ? (item.title ?? 'Journal page') : (item.title ?? (item.kind === 'moment' ? 'Moment' : ''));
   const where = item.city && item.city !== 'any' ? cityName(item.city) : '';
   const when = item.kind === 'journal' ? DAY.format(new Date(`${item.day}T12:00`)) : WHEN.format(new Date(item.at));
 

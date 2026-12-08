@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Activity, Ban, BellRing, ChevronRight, FileUp, Flower2, Globe, HardDriveDownload, LockKeyhole, MapPinned, NotebookText, ShieldCheck, SlidersHorizontal } from 'lucide-react';
+import { Activity, Ban, BellRing, ChevronRight, ListChecks, FileUp, Flower2, Globe, HardDriveDownload, LockKeyhole, MapPinned, NotebookText, ShieldCheck, SlidersHorizontal } from 'lucide-react';
 import type { Nav } from '../App';
-import { RowButton, Screen } from '../components/ui';
+import { RowButton, Screen, SectionTitle } from '../components/ui';
 import { UpdateCard } from '../components/Updates';
 import { Guard, type ReminderSettings } from '../lib/guard';
 import { useGuardStatus } from '../lib/useGuardStatus';
@@ -69,6 +69,7 @@ export function SettingsScreen({ nav }: { nav: Nav }) {
   const { r } = useRules();
   const t = useToday();
   const questCount = useLiveQuery(() => db.quests.count(), []);
+  const todoCount = useLiveQuery(() => db.todos.filter((x) => !x.archived).count(), []);
   const file = useRef<HTMLInputElement>(null);
 
   const importFile = async (files: FileList | null) => {
@@ -115,27 +116,7 @@ export function SettingsScreen({ nav }: { nav: Nav }) {
 
   return (
     <Screen title="Settings" onBack={nav.back}>
-      <RowButton onClick={() => nav.open('city')}>
-        <MapPinned size={22} className="text-indigo" />
-        <span className="flex-1">
-          <span className="block text-[16px] font-semibold">Current city</span>
-          <span className="block text-[14px] text-ink-soft">
-            {t ? (t.today.overridden ? `${cityName(t.today.city)} (picked by you)` : `${t.today.label} (itinerary)`) : '…'}
-          </span>
-        </span>
-        <ChevronRight size={20} className="text-ink-faint" />
-      </RowButton>
-      <ReminderRow />
-      <RowButton onClick={() => file.current?.click()}>
-        <FileUp size={22} className="text-indigo" />
-        <span className="flex-1">
-          <span className="block text-[16px] font-semibold">Import a quests file</span>
-          <span className="block text-[14px] text-ink-soft">
-            {questCount ?? '…'} quests. Merges by id; keeps your statuses and notes.
-          </span>
-        </span>
-      </RowButton>
-      <input ref={file} type="file" accept="application/json,.json" hidden onChange={(e) => void importFile(e.target.files)} />
+      <SectionTitle>Guard</SectionTitle>
       <RowButton onClick={() => nav.open('setup')}>
         <ShieldCheck size={22} className="text-indigo" />
         <span className="flex-1 text-[16px] font-semibold">Guard setup</span>
@@ -189,6 +170,39 @@ export function SettingsScreen({ nav }: { nav: Nav }) {
         </span>
         <ChevronRight size={20} className="text-ink-faint" />
       </RowButton>
+      <SectionTitle>To-dos</SectionTitle>
+      <RowButton onClick={() => nav.open('todos')}>
+        <ListChecks size={22} className="text-indigo" />
+        <span className="flex-1">
+          <span className="block text-[16px] font-semibold">To-dos</span>
+          <span className="block text-[14px] text-ink-soft">{todoCount === undefined ? '…' : `${todoCount} to-do${todoCount === 1 ? '' : 's'}, each with its own rhythm`}</span>
+        </span>
+        <ChevronRight size={20} className="text-ink-faint" />
+      </RowButton>
+      <SectionTitle>Reminders</SectionTitle>
+      <ReminderRow />
+      <p className="px-1 text-[13px] text-ink-faint">A to-do’s own reminder is set on the to-do.</p>
+      <SectionTitle>Data</SectionTitle>
+      <RowButton onClick={() => nav.open('city')}>
+        <MapPinned size={22} className="text-indigo" />
+        <span className="flex-1">
+          <span className="block text-[16px] font-semibold">Current city</span>
+          <span className="block text-[14px] text-ink-soft">
+            {t ? (t.today.overridden ? `${cityName(t.today.city)} (picked by you)` : `${t.today.label} (itinerary)`) : '…'}
+          </span>
+        </span>
+        <ChevronRight size={20} className="text-ink-faint" />
+      </RowButton>
+      <RowButton onClick={() => file.current?.click()}>
+        <FileUp size={22} className="text-indigo" />
+        <span className="flex-1">
+          <span className="block text-[16px] font-semibold">Import a quests file</span>
+          <span className="block text-[14px] text-ink-soft">
+            {questCount ?? '…'} quests. Merges by id; keeps your statuses and notes.
+          </span>
+        </span>
+      </RowButton>
+      <input ref={file} type="file" accept="application/json,.json" hidden onChange={(e) => void importFile(e.target.files)} />
       <RowButton onClick={() => nav.open('data')}>
         <HardDriveDownload size={22} className="text-indigo" />
         <span className="flex-1">
@@ -197,6 +211,7 @@ export function SettingsScreen({ nav }: { nav: Nav }) {
         </span>
         <ChevronRight size={20} className="text-ink-faint" />
       </RowButton>
+      <SectionTitle>About</SectionTitle>
       <RowButton onClick={() => nav.open('diagnostics')}>
         <Activity size={22} className="text-indigo" />
         <span className="flex-1">

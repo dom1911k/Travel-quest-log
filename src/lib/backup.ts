@@ -13,6 +13,8 @@ export interface Backup {
     meta: { key: string; value: unknown }[];
     /** Since round 2; older exports have none. */
     moments?: unknown[];
+    /** Since round 4; older exports have habit flags on days instead. */
+    todos?: unknown[];
   };
   native?: NativeExport;
 }

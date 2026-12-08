@@ -2,21 +2,24 @@ import Dexie, { type EntityTable } from 'dexie';
 import seedJson from '../../seed-quests.json';
 import { addDays, dayKey, mergeQuests, tripFromSeed, type Category, type Quest, type Seed, type Trip, type With } from './trip';
 import type { Omiyage } from './journal';
-import { addPhotos, makeCover, migrateQuest, nextStar, type Moment } from './album';
+import { addPhotos, makeCover, migrateQuest, nextStar, type Moment, type TodoPhoto } from './album';
+import { builtInTodos, migrateDay, JOURNAL, type LegacyDay, type Todo } from './todos';
 import type { Backup } from './backup';
 import { unreferenced } from './photoPaths';
 import { deletePhotoFiles } from './files';
 
-/** One guard day's own record: the habit strip and the day's one thing. */
+/** One guard day's own record: the to-dos ticked and the day's one thing. */
 export interface DayRecord {
   day: string;
-  moved?: boolean;
-  journal?: boolean;
+  /** To-do id → when it was ticked. */
+  done?: Record<string, number>;
+  /** The journal to-do's photo of the page. */
   journalPhoto?: string;
   journalAt?: number;
+  /** Photos taken with other to-dos. */
+  todoPhotos?: Record<string, TodoPhoto>;
   /** Photo of the day: one per day. */
   star?: string;
-  laptopPacked?: boolean;
   /** The day's one thing: picked in the morning ("Give me a day") or the evening before. */
   questId?: string;
   pickedAt?: number;
@@ -34,6 +37,7 @@ export const db = new Dexie('japanquest') as Dexie & {
   meta: EntityTable<Meta, 'key'>;
   omiyage: EntityTable<Omiyage, 'id'>;
   moments: EntityTable<Moment, 'id'>;
+  todos: EntityTable<Todo, 'id'>;
 };
 
 db.version(1).stores({
@@ -59,6 +63,31 @@ db.version(3)
         }
       }),
   );
+
+// Round 4: to-dos with their own rhythm. The habit flags on days move into `done`.
+db.version(4)
+  .stores({ todos: 'id, order' })
+  .upgrade(async (tx) => {
+    await tx.table('days').toCollection().modify((d: LegacyDay) => {
+      const m = migrateDay(d);
+      if (m === d) return;
+      d.done = m.done;
+      delete d.moved;
+      delete d.journal;
+      delete d.laptopPacked;
+    });
+    if ((await tx.table('todos').count()) === 0) await tx.table('todos').bulkAdd(builtInTodos(dayKey()));
+    await tx.table('meta').put({ key: 'todosMade', value: true });
+  });
+
+/** A fresh install has no upgrade to run: make the built-in to-dos once. */
+export async function ensureTodos(): Promise<void> {
+  await db.transaction('rw', db.todos, db.meta, async () => {
+    if (await getMeta('todosMade', false)) return;
+    if ((await db.todos.count()) === 0) await db.todos.bulkAdd(builtInTodos(dayKey()));
+    await setMeta('todosMade', true);
+  });
+}
 
 export async function getMeta<T>(key: string, fallback: T): Promise<T> {
   const m = await db.meta.get(key);
@@ -89,6 +118,7 @@ export async function importSeed(seed: Seed): Promise<{ added: number; updated: 
 
 /** First launch, and after an app update with new seed data: merge the bundled seed. */
 export async function ensureSeed(): Promise<void> {
+  await ensureTodos();
   const h = hash(JSON.stringify(seedJson));
   if ((await getMeta('seedHash', '')) === h) return;
   await importSeed(seedJson as Seed);
@@ -100,6 +130,52 @@ export async function ensureSeed(): Promise<void> {
 export async function updateDay(day: string, patch: Partial<DayRecord>) {
   const old = (await db.days.get(day)) ?? { day };
   await db.days.put({ ...old, ...patch, day });
+}
+
+/** Ticks (or unticks) a to-do on a day. */
+export async function tickTodo(day: string, id: string, on: boolean) {
+  await db.transaction('rw', db.days, async () => {
+    const old = (await db.days.get(day)) ?? { day };
+    const done = { ...(old.done ?? {}) };
+    if (on) done[id] = Date.now();
+    else delete done[id];
+    await db.days.put({ ...old, done, day });
+  });
+}
+
+/** A to-do's photo on a day: ticks it too. The journal keeps its own fields (the Album reads them). */
+export async function setTodoPhoto(day: string, todo: Todo, path: string) {
+  const old = (await db.days.get(day)) ?? { day };
+  const at = Date.now();
+  const before = todo.id === JOURNAL ? old.journalPhoto : old.todoPhotos?.[todo.id]?.path;
+  const done = { ...(old.done ?? {}), [todo.id]: old.done?.[todo.id] ?? at };
+  await db.days.put(
+    todo.id === JOURNAL
+      ? { ...old, journalPhoto: path, journalAt: at, done }
+      : { ...old, todoPhotos: { ...(old.todoPhotos ?? {}), [todo.id]: { path, at, title: todo.title } }, done },
+  );
+  if (before && before !== path) await removedPhotos([before]);
+}
+
+// ---- To-dos ----
+
+export async function saveTodo(t: Todo) {
+  await db.todos.put(t);
+}
+
+/** Deleting archives: past days keep their ticks. Returns the undo. */
+export async function archiveTodo(id: string): Promise<() => Promise<void>> {
+  await db.todos.update(id, { archived: true });
+  return async () => {
+    await db.todos.update(id, { archived: false });
+  };
+}
+
+/** New order, top to bottom. */
+export async function reorderTodos(ids: string[]) {
+  await db.transaction('rw', db.todos, async () => {
+    await Promise.all(ids.map((id, order) => db.todos.update(id, { order })));
+  });
 }
 
 export const pickForToday = (questId: string) => updateDay(dayKey(), { questId, pickedAt: Date.now() });
@@ -260,26 +336,30 @@ export const deleteOmiyage = (id: string) => db.omiyage.delete(id);
 // ---- Export / import ----
 
 export async function exportWeb(): Promise<Backup['web']> {
-  const [quests, days, omiyage, meta, moments] = await Promise.all([
+  const [quests, days, omiyage, meta, moments, todos] = await Promise.all([
     db.quests.toArray(),
     db.days.toArray(),
     db.omiyage.toArray(),
     db.meta.toArray(),
     db.moments.toArray(),
+    db.todos.toArray(),
   ]);
-  return { quests, days, omiyage, meta, moments };
+  return { quests, days, omiyage, meta, moments, todos };
 }
 
 /** Replaces quests, days, omiyage and settings with an export's. */
 export async function importWeb(web: Backup['web']): Promise<void> {
-  await db.transaction('rw', [db.quests, db.days, db.omiyage, db.meta, db.moments], async () => {
-    await Promise.all([db.quests.clear(), db.days.clear(), db.omiyage.clear(), db.meta.clear(), db.moments.clear()]);
+  await db.transaction('rw', [db.quests, db.days, db.omiyage, db.meta, db.moments, db.todos], async () => {
+    await Promise.all([db.quests.clear(), db.days.clear(), db.omiyage.clear(), db.meta.clear(), db.moments.clear(), db.todos.clear()]);
     // An export from before round 2 still has `photo` on quests.
     await db.quests.bulkPut((web.quests as Quest[]).map(migrateQuest));
     await db.moments.bulkPut((web.moments ?? []) as Moment[]);
-    await db.days.bulkPut(web.days as DayRecord[]);
+    // An export from before round 4 has habit flags on days and no to-dos.
+    await db.days.bulkPut((web.days as DayRecord[]).map(migrateDay));
     await db.omiyage.bulkPut(web.omiyage as Omiyage[]);
     await db.meta.bulkPut(web.meta as Meta[]);
+    await db.todos.bulkPut(web.todos?.length ? (web.todos as Todo[]) : builtInTodos(dayKey()));
+    await setMeta('todosMade', true);
   });
 }
 

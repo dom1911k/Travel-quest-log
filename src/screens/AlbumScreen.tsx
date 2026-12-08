@@ -262,7 +262,7 @@ function EntryView({ e, open, nav, album }: { e: Entry; open: (p: string) => voi
           <PhotoThumb path={e.photo} className="h-14 w-14" />
         </button>
         <span className="flex items-center gap-2 text-[15px] text-ink-soft">
-          <NotebookPen size={16} /> Journal page
+          <NotebookPen size={16} /> {e.title ?? 'Journal page'}
         </span>
       </div>
     );

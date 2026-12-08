@@ -30,17 +30,39 @@ object ReminderText {
         val tripEnd: String = "",
         /** Days Dom works 16:00–23:00 (from the itinerary): the reminder waits until 23:15. */
         val workdays: Set<String> = emptySet(),
+        /** The to-dos, from the app. Null in a state from before round 4 (then [journal] counts). */
+        val todos: List<TodoItem>? = null,
     )
+
+    /**
+     * One to-do as the app sees it on [State.day]: its due days from then on (assuming nothing
+     * more is ticked), whether it's ticked that day, and its own reminder time, if any.
+     */
+    data class TodoItem(
+        val id: String,
+        val title: String,
+        val due: Set<String>,
+        val done: Boolean,
+        val remindMin: Int? = null,
+    )
+
+    /** Due on [today] and not ticked. A state from an earlier day knows of no ticks today. */
+    fun open(s: State, item: TodoItem, today: String) = today in item.due && !(item.done && s.day == today)
 
     /** "1 journal page · pick tomorrow's one thing · star today's photo", or null when nothing is open. */
     fun build(state: State?, today: String): String? {
         // A state from an earlier day means nothing has been done today yet.
-        val s = if (state?.day == today) state else State(today, tripStart = state?.tripStart ?: "", tripEnd = state?.tripEnd ?: "")
+        val s = if (state?.day == today) state else State(today, tripStart = state?.tripStart ?: "", tripEnd = state?.tripEnd ?: "", todos = state?.todos)
         val tomorrow = runCatching { LocalDate.parse(today).plusDays(1).toString() }.getOrNull()
         val tripTomorrow = tomorrow != null && s.tripStart.isNotEmpty() && s.tripEnd.isNotEmpty() &&
             tomorrow >= s.tripStart && tomorrow <= s.tripEnd
         val open = buildList {
-            if (!s.journal) add("1 journal page")
+            val todos = s.todos
+            if (todos == null) {
+                if (!s.journal) add("1 journal page")
+            } else {
+                todos.filter { open(s, it, today) }.forEach { add(it.title) }
+            }
             if (tripTomorrow && !s.picked) add("pick tomorrow's one thing")
             if (s.photos > 0 && !s.starred) add("star today's photo")
         }
@@ -58,6 +80,18 @@ object ReminderText {
                 tripStart = o.optString("tripStart"),
                 tripEnd = o.optString("tripEnd"),
                 workdays = o.optJSONArray("workdays")?.let { a -> (0 until a.length()).map { a.optString(it) }.toSet() } ?: emptySet(),
+                todos = o.optJSONArray("todos")?.let { a ->
+                    (0 until a.length()).mapNotNull { i ->
+                        val t = a.optJSONObject(i) ?: return@mapNotNull null
+                        TodoItem(
+                            id = t.optString("id"),
+                            title = t.optString("title"),
+                            due = t.optJSONArray("due")?.let { d -> (0 until d.length()).map { d.optString(it) }.toSet() } ?: emptySet(),
+                            done = t.optBoolean("done"),
+                            remindMin = if (t.has("remindMin") && !t.isNull("remindMin")) t.optInt("remindMin") else null,
+                        )
+                    }
+                },
             )
         }
     } catch (_: Exception) {
@@ -88,12 +122,15 @@ object Reminder {
         schedule(ctx)
     }
 
-    /** The mirrored state; the alarm moves when the work days change. */
+    /** The mirrored state; the alarm moves when the work days change, and the to-do alarms follow it. */
     fun setState(ctx: Context, json: String) {
         val before = ReminderText.parse(prefs(ctx).getString("state", null))?.workdays
-        prefs(ctx).edit().putString("state", json).apply()
+        prefs(ctx).edit().putString("state", json).commit()
         if (ReminderText.parse(json)?.workdays != before) schedule(ctx)
+        TodoReminders.schedule(ctx)
     }
+
+    fun state(ctx: Context): ReminderText.State? = ReminderText.parse(prefs(ctx).getString("state", null))
 
     private fun workdays(ctx: Context): Set<String> = ReminderText.parse(prefs(ctx).getString("state", null))?.workdays ?: emptySet()
 
@@ -178,7 +215,13 @@ object Reminder {
 /** The reminder's alarm, and the system events after which alarms have to be set again. */
 class ReminderReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) {
-        if (intent.action != Reminder.FIRE) return Reminder.schedule(ctx)
+        if (intent.action == TodoReminders.FIRE) return TodoReminders.fire(ctx, intent.getStringExtra(TodoReminders.EXTRA_ID) ?: "")
+        if (intent.action != Reminder.FIRE) {
+            // Boot, update, clock or time zone change, exact-alarm permission: every alarm again.
+            Reminder.schedule(ctx)
+            TodoReminders.schedule(ctx)
+            return
+        }
         // The backup writes a file: off the main thread, with the receiver kept alive meanwhile.
         val done = goAsync()
         Thread {

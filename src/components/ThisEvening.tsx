@@ -1,7 +1,8 @@
 import { Star } from 'lucide-react';
 import type { Nav } from '../App';
 import { Button, Card } from './ui';
-import { JournalRow } from './HabitStrip';
+import { TodoRowView } from './HabitStrip';
+import type { TodoRow } from '../lib/useTodos';
 import { QuestCard } from './QuestCard';
 import { PhotoThumb } from './Photo';
 import { openViewerAt } from './PhotoViewer';
@@ -19,6 +20,7 @@ export function ThisEvening({
   rec,
   tomorrowThing,
   photos,
+  journal,
   nav,
 }: {
   today: DayInfo;
@@ -26,13 +28,15 @@ export function ThisEvening({
   rec?: DayRecord;
   tomorrowThing?: Quest;
   photos: AlbumPhoto[];
+  /** The journal to-do, when it's due today. */
+  journal?: TodoRow;
   nav: Nav;
 }) {
   const star = rec?.star && photos.some((p) => p.path === rec.star) ? rec.star : undefined;
   return (
     <Card className="divide-y divide-line py-1">
       <p className="pt-2 pb-1 text-[12px] font-bold tracking-wider text-ink-faint">THIS EVENING</p>
-      <JournalRow info={today} rec={rec} />
+      {journal && <TodoRowView row={journal} info={today} rec={rec} />}
 
       <div className="py-3">
         {tomorrow.city !== today.city && <p className="mb-2 text-[15px] text-ink-soft">Tomorrow you're in {cityName(tomorrow.city)}.</p>}

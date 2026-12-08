@@ -8,6 +8,7 @@ import { DiagnosticsScreen } from './screens/DiagnosticsScreen';
 
 import { AlbumScreen } from './screens/AlbumScreen';
 import { CollectionScreen, CollectionsScreen } from './screens/CollectionScreen';
+import { TodosScreen } from './screens/TodosScreen';
 import { Toasts } from './components/Toast';
 import { PhotoViewerHost } from './components/PhotoViewer';
 import { ReviewScreen } from './screens/ReviewScreen';
@@ -49,7 +50,8 @@ export type Page =
   | 'protection'
   | 'sites'
   | 'collection'
-  | 'collections';
+  | 'collections'
+  | 'todos';
 
 type Params = Record<string, string>;
 interface Entry {
@@ -192,6 +194,7 @@ export function App() {
   else if (page === 'sites') content = <AllowedSitesScreen nav={nav} />;
   else if (page === 'collection') content = <CollectionScreen nav={nav} id={params.id} />;
   else if (page === 'collections') content = <CollectionsScreen nav={nav} />;
+  else if (page === 'todos') content = <TodosScreen nav={nav} />;
   else if (tab === 'today') content = <TodayScreen nav={nav} />;
   else if (tab === 'quests') content = <QuestsScreen nav={nav} />;
   else if (tab === 'album') content = <AlbumScreen nav={nav} />;
