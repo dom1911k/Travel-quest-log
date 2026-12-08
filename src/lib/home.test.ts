@@ -23,7 +23,7 @@ describe('Back home', () => {
   });
 
   it('counts days, quests, photos, baths and days with a sit', () => {
-    const quests = [q('a', 'done', 'food'), q('b', 'done', 'onsen'), q('c', 'done', 'other', 'Sento'), q('d', 'open', 'onsen'), q('e', 'skipped', 'food')];
+    const quests = [q('a', 'done', 'food'), q('b', 'done', 'onsen'), q('c', 'done', 'other', 'Sento'), q('d', 'open', 'onsen'), q('e', 'dismissed', 'food')];
     // Two sits on one day count once; one before the trip doesn't count.
     const log = [sit('2026-12-10'), sit('2026-12-10'), sit('2026-12-11'), sit('2026-12-01'), { t: 0, day: '2026-12-11', tz: '', type: 'window', minutes: 15 } as LogEntry];
     expect(homeFacts({ trip, quests, photos: 1, log })).toEqual([

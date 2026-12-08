@@ -23,7 +23,8 @@ Quest data and the itinerary live in [`seed-quests.json`](seed-quests.json).
 | Round 3 · B | Photo quests that fit naturally: on the way, keep an eye out, quick done, collections from anywhere | ✅ |
 | Round 3 · C | Polish: in-app confirmations, Undo, Today by time of day, album landing and sticky chapters, viewer gestures, skeletons, big fonts | ✅ |
 | Round 4 · A | Your own to-dos, each with its own rhythm and reminder | ✅ |
-| Round 4 · B | Ending the trip: end the guard on the last day, Back home with the trip book and a checklist | ✅ this build |
+| Round 4 · B | Ending the trip: end the guard on the last day, Back home with the trip book and a checklist | ✅ |
+| Round 4 · C+D | Fewer, better choices: a shortlist per stay, one suggestion at a time, Not for me; small fixes | ✅ this build |
 
 ---
 
@@ -315,6 +316,35 @@ The habit strip is now yours: **Settings → To-dos**.
   Quest). Quests and to-dos stay as they are, the to-dos without the sit.
 - Right after ending, the app asks once whether to keep the to-dos' own reminders.
 - **Settings → Restart guard** clears the end and goes through the normal setup again.
+
+## Round 4, part C: fewer, better choices
+
+- **A shortlist per stay (at most 6).** On the first day of a stay, or from 18:00 the evening
+  before, Today shows **"New stay: pick up to 6 for Kagoshima"**. Your own quests are always in;
+  the rest starts as a proposal: up to 2 regional food, 1 nature or bath, 1 photo. **Browse all**
+  has everything else for the city. **Use these** saves it; **Skip** is fine (the proposal
+  applies). Each stay is its own: Tokyo at the start and Tokyo at the end get one each. More than
+  six of your own: all of yours, no proposal.
+- **Give me a day shows one idea**, big, with why it's worth it: **Do this** or **Something
+  else**. Something else asks "Not today" or "Not for me", and works twice a day; the third
+  time it's **Pick one of these three**, side by side, and that's it for the day. Ideas come
+  from the shortlist first, then the rest of the city, filtered by your answers; never done,
+  dismissed or out-of-date ones, and never the same category twice in a row (unless nothing
+  else is left). One photo quest "on the way". Leaving and coming back keeps where you were.
+- **Not for me** on every open quest card (the ×), on the quest page and in Give me a day. Undo
+  for five seconds; afterwards it's under **Dismissed** at the bottom of the list, with **Back**.
+- **The Quests tab** opens on where you are: **This stay** (the shortlist, with **Change**),
+  **Mine**, then **More in [city]** and **Done** folded away. Other city chips show that city's
+  next stay. **Search** looks in the city you're viewing; tick **Search all cities** for
+  everywhere. Results keep the same sections.
+
+## Round 4, part D: small fixes
+
+- The app asks Android to keep its storage at every start (this was already in since round 3).
+- Restore after a reinstall: when the app sees no backups it says so and offers **Find a backup
+  file…** right away.
+- Quests you add are marked **Mine** on their cards.
+- Settings are grouped: Guard · To-dos · Reminders · Data · About (done in part A).
 
 ## Testing on the Pixel
 

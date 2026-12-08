@@ -7,6 +7,9 @@ import { WindowCard } from '../components/GuardCard';
 import { HabitStrip } from '../components/HabitStrip';
 import { ThisEvening } from '../components/ThisEvening';
 import { TripEndCard } from '../components/TripEndCard';
+import { ArrivalCard } from '../components/ArrivalCard';
+import { arrivalFor } from '../lib/shortlist';
+import { useShortlists } from '../lib/useShortlist';
 import { BackHome } from './BackHome';
 import { QuestCard } from '../components/QuestCard';
 import { DoneSheet } from '../components/DoneSheet';
@@ -14,7 +17,7 @@ import { QuickAddSheet } from '../components/QuickAddSheet';
 import { CaptureButton, CaptureHint } from '../components/Moment';
 import { permissions, requiredDone, useGuardStatus } from '../lib/useGuardStatus';
 import { useGuardState, useTick } from '../lib/useGuardState';
-import { useDayRecord, useQuests, useToday } from '../lib/useToday';
+import { useDayRecord, useQuests, useToday, useTrip } from '../lib/useToday';
 import { mapsHref } from '../lib/maps';
 import { useAlbum } from '../lib/useAlbum';
 import { useTodos } from '../lib/useTodos';
@@ -33,6 +36,8 @@ export function TodayScreen({ nav }: { nav: Nav }) {
   const tomorrowRec = useDayRecord(t?.tomorrow.day ?? '');
   const album = useAlbum();
   const todos = useTodos(t?.today.day);
+  const { trip } = useTrip();
+  const lists = useShortlists();
   const now = useTick(!!state && (state.window.state === 'ACTIVE' || state.timer.running));
   const [doneQuest, setDoneQuest] = useState<Quest>();
   const [logPreset, setLogPreset] = useState<{ title: string; category: Category; duration?: string }>();
@@ -48,6 +53,7 @@ export function TodayScreen({ nav }: { nav: Nav }) {
   const hour = new Date(now).getHours();
   const order = todaySections(hour);
   const evening = order[0] === 'thisEvening';
+  const arrival = trip ? arrivalFor(trip, today.day, hour) : undefined;
   const journal = todos?.rows.find((r) => r.todo.id === JOURNAL && r.state.onStrip);
 
   // One open photo quest for here, the same all day: a quiet line, not a task.
@@ -92,7 +98,7 @@ export function TodayScreen({ nav }: { nav: Nav }) {
             <Compass size={28} />
             <span className="font-display text-[24px]">Give me a day</span>
           </span>
-          <span className="mt-1 block text-[15px] text-paper/80">Three quick questions, then 2–3 ideas for {today.cities.map(cityName).join(' or ')}.</span>
+          <span className="mt-1 block text-[15px] text-paper/80">Three quick questions, then one idea for {today.cities.map(cityName).join(' or ')}.</span>
         </button>
       )}
       {eye && (
@@ -186,6 +192,7 @@ export function TodayScreen({ nav }: { nav: Nav }) {
       )}
 
       {state?.endEligible && <TripEndCard onEnded={() => void refresh()} />}
+      {arrival && lists && !lists[arrival.key] && <ArrivalCard stay={arrival} nav={nav} />}
 
       {order.map((k) => (
         <Fragment key={k}>{sections[k]}</Fragment>

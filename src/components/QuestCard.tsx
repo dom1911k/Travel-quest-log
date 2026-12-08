@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import { Bath, Camera, Check, Compass, Landmark, MapPin, Mountain, ShoppingBag, UtensilsCrossed, type LucideIcon } from 'lucide-react';
+import { Bath, Camera, Check, Compass, Landmark, MapPin, Mountain, ShoppingBag, UtensilsCrossed, X, type LucideIcon } from 'lucide-react';
 import { cityName, WITH_LABEL, type Category, type Quest, type With } from '../lib/trip';
-import { markDoneUndoable } from '../lib/db';
+import { dismissQuest, markDoneUndoable } from '../lib/db';
 import { takePhoto } from '../lib/photos';
 import { lightTap } from '../lib/haptics';
 import { toast } from './Toast';
@@ -35,12 +35,19 @@ export function questChips(q: Quest, showCity = false): string[] {
   return chips;
 }
 
-/** A quest at a glance. */
-export function QuestCard({ q, why = false, showCity = false, onClick }: { q: Quest; why?: boolean; showCity?: boolean; onClick?: () => void }) {
+/** "Not for me", with Undo for five seconds. */
+export async function notForMe(q: Quest) {
+  const undo = await dismissQuest(q.id);
+  lightTap();
+  toast('Not for me. It’s under Dismissed', { undo });
+}
+
+/** A quest at a glance. `dismiss`: a "Not for me" button on open quests. */
+export function QuestCard({ q, why = false, showCity = false, onClick, dismiss = false }: { q: Quest; why?: boolean; showCity?: boolean; onClick?: () => void; dismiss?: boolean }) {
   const Icon = CATEGORY_ICON[q.category] ?? MapPin;
   const done = q.status === 'done';
   const body = (
-    <div className={`flex items-start gap-3 ${q.status === 'skipped' ? 'opacity-50' : ''}`}>
+    <div className={`flex items-start gap-3 ${q.status === 'dismissed' ? 'opacity-50' : ''}`}>
       <span className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${done ? 'bg-matcha/15 text-matcha' : 'bg-indigo-soft text-indigo'}`}>
         {done ? <Check size={18} strokeWidth={2.6} /> : <Icon size={18} />}
       </span>
@@ -49,6 +56,7 @@ export function QuestCard({ q, why = false, showCity = false, onClick }: { q: Qu
         {q.titleJa && <span className="block text-[13px] text-ink-faint wrap-anywhere">{q.titleJa}</span>}
         {why && q.why && <span className="mt-1 block text-[14px] leading-snug text-ink-soft">{q.why}</span>}
         <span className="mt-1.5 flex flex-wrap gap-1.5">
+          {q.source === 'mine' && <span className="rounded-full bg-indigo-soft px-2 py-0.5 text-[12px] font-semibold text-indigo">Mine</span>}
           {questChips(q, showCity).map((c) => (
             <span key={c} className="rounded-full bg-washi px-2 py-0.5 text-[12px] text-ink-soft">
               {c}
@@ -66,6 +74,15 @@ export function QuestCard({ q, why = false, showCity = false, onClick }: { q: Qu
         {body}
       </button>
       {quick && <QuickShot q={q} />}
+      {dismiss && q.status === 'open' && (
+        <button
+          onClick={() => void notForMe(q)}
+          aria-label={`Not for me: ${q.title}`}
+          className="flex w-11 shrink-0 items-start justify-center rounded-r-2xl pt-4 text-ink-faint active:bg-line/40"
+        >
+          <X size={17} />
+        </button>
+      )}
     </div>
   );
 }

@@ -2,12 +2,12 @@ import { useState } from 'react';
 import { CalendarCheck, Check, MapPin, MoonStar, RotateCcw, SkipForward, Trash2 } from 'lucide-react';
 import type { Nav } from '../App';
 import { Button, Card, Screen, Skeleton } from '../components/ui';
-import { questChips, WithPicker } from '../components/QuestCard';
+import { notForMe, questChips, WithPicker } from '../components/QuestCard';
 import { DoneSheet } from '../components/DoneSheet';
 import { PhotoStrip } from '../components/PhotoStrip';
 import { openViewerAt } from '../components/PhotoViewer';
 import { useAlbum } from '../lib/useAlbum';
-import { deleteQuest, pickForToday, pickForTomorrow, reopen, setQuestPhotos, setWith, skip } from '../lib/db';
+import { deleteQuest, pickForToday, pickForTomorrow, reopen, setQuestPhotos, setWith } from '../lib/db';
 import { mapsHref } from '../lib/maps';
 import { CATEGORIES, cityName } from '../lib/trip';
 import { dateTime } from '../lib/format';
@@ -26,7 +26,7 @@ export function QuestScreen({ nav, id }: { nav: Nav; id: string }) {
     <Screen title={q.title} subtitle={q.titleJa} onBack={nav.back}>
       <p className="px-1 text-[14px] text-ink-faint">
         {cityName(q.city)} · {category}
-        {q.source === 'user' ? ' · added by you' : ''}
+        {q.source === 'mine' ? ' · yours' : ''}
       </p>
       {q.why && <p className="px-1 text-[16px] leading-relaxed text-ink">{q.why}</p>}
       <div className="flex flex-wrap gap-1.5 px-1">
@@ -85,7 +85,7 @@ export function QuestScreen({ nav, id }: { nav: Nav; id: string }) {
         )}
         <div className="flex gap-2">
           {q.status === 'open' ? (
-            <Button kind="quiet" className="flex-1" onClick={() => void skip(q.id)}>
+            <Button kind="quiet" className="flex-1" onClick={() => void notForMe(q)}>
               <SkipForward size={18} /> Not for me
             </Button>
           ) : (
@@ -93,7 +93,7 @@ export function QuestScreen({ nav, id }: { nav: Nav; id: string }) {
               <RotateCcw size={18} /> {q.status === 'done' ? 'Not done after all' : 'Bring it back'}
             </Button>
           )}
-          {q.source === 'user' && (
+          {q.source === 'mine' && (
             <Button
               kind="quiet"
               onClick={() => {

@@ -3,7 +3,7 @@ import Dexie from 'dexie';
 import { describe, expect, it } from 'vitest';
 
 describe('upgrading the database to round 4', () => {
-  it('moves the habit flags into done, keeps the rest, and makes the built-in to-dos', async () => {
+  it('moves the habit flags into done, renames quest values, keeps the rest, and makes the built-in to-dos', async () => {
     // The database as round 3 left it.
     const old = new Dexie('japanquest');
     old.version(1).stores({ quests: 'id, city, category, status, doneAt', days: 'day', meta: 'key' });
@@ -13,6 +13,10 @@ describe('upgrading the database to round 4', () => {
     await old.table('days').bulkPut([
       { day: '2026-12-10', moved: true, journal: true, journalAt: 123, journalPhoto: 'photos/a.jpg', star: 'photos/a.jpg' },
       { day: '2026-12-11', laptopPacked: true, moved: false, questId: 'q1' },
+    ]);
+    await old.table('quests').bulkPut([
+      { id: 'my-1', title: 'Tea shop', city: 'tokyo', category: 'shops', status: 'open', source: 'user', addedAt: 1 },
+      { id: 'kag-shochu', title: 'Shochu', city: 'kagoshima', category: 'food', status: 'skipped', source: 'seed', addedAt: 1 },
     ]);
     old.close();
 
@@ -25,6 +29,9 @@ describe('upgrading the database to round 4', () => {
     const todos = await db.todos.orderBy('order').toArray();
     expect(todos.map((t) => t.id)).toEqual(['moved', 'journal', 'laptopPacked']);
     expect((await db.meta.get('todosMade'))?.value).toBe(true);
+    // Part C: your own quests are "mine", "Not for me" is "dismissed".
+    expect(await db.quests.get('my-1')).toMatchObject({ source: 'mine', status: 'open' });
+    expect(await db.quests.get('kag-shochu')).toMatchObject({ source: 'seed', status: 'dismissed' });
     db.close();
   });
 });

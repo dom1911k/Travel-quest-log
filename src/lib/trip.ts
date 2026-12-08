@@ -6,7 +6,8 @@
 export type Category = 'food' | 'shops' | 'nature' | 'onsen' | 'temples' | 'photo' | 'wildcard' | 'other';
 export type Energy = 'low' | 'medium' | 'high';
 export type QuestWeather = 'any' | 'dry' | 'rain';
-export type QuestStatus = 'open' | 'done' | 'skipped';
+/** `dismissed`: "Not for me". It stays in a collapsed list and can be brought back. */
+export type QuestStatus = 'open' | 'done' | 'dismissed';
 /** Who it's for. Missing means either. */
 export type With = 'solo' | 'risa' | 'either';
 export type Who = 'solo' | 'risa';
@@ -55,8 +56,15 @@ export interface Quest {
   collectionId?: string;
   /** Before round 2 a quest had one photo; migrated to `photos` (see album.ts). */
   photo?: string;
-  source: 'seed' | 'user';
+  /** `mine`: added by you (quick add). */
+  source: 'seed' | 'mine';
   addedAt: number;
+}
+
+/** Before round 4 your own quests were `user` and "Not for me" was `skipped`. */
+export function normalizeQuest<T extends { source?: string; status?: string }>(q: T): T {
+  if (q.source !== 'user' && q.status !== 'skipped') return q;
+  return { ...q, source: q.source === 'user' ? 'mine' : q.source, status: q.status === 'skipped' ? 'dismissed' : q.status };
 }
 
 export interface Stay {
@@ -201,9 +209,9 @@ export function durationMinutes(d?: string): number {
 const ENERGY_RANK: Record<Energy, number> = { low: 0, medium: 1, high: 2 };
 const TIME_LIMIT: Record<Answers['time'], number> = { '1h': 90, half: 240, full: Infinity };
 
-/** Hard rules: car days, date hints, the answers. Skipped quests never come back here. */
+/** Hard rules: open only (never done or dismissed), car days, date hints, the answers. */
 export function fits(q: Quest, ctx: DayContext, a: Answers): boolean {
-  if (q.status === 'skipped') return false;
+  if (q.status !== 'open') return false;
   if (q.carOnly && !ctx.carDay) return false;
   if (q.dateHint && !overlaps(q.dateHint, ctx.day, ctx.until ?? ctx.day)) return false;
   if (a.weather === 'rain' && q.weather === 'dry') return false;
@@ -214,50 +222,12 @@ export function fits(q: Quest, ctx: DayContext, a: Answers): boolean {
   return true;
 }
 
-/** Lower is better: date-bound first, then not done, then weather that suits the day. */
-function rank(q: Quest, a: Answers): number {
-  let r = 0;
-  if (!q.dateHint) r += 1;
-  if (q.status === 'done') r += 10;
-  if (a.weather === 'dry' && q.weather === 'rain') r += 2;
-  return r;
-}
-
 export type Rng = () => number;
-
-function pick(pool: Quest[], n: number, a: Answers, rng: Rng, avoid: Set<string>): Quest[] {
-  // Random order within each rank; quests already shown in an earlier shuffle go last.
-  const keyed = pool.map((q) => ({ q, k: rank(q, a) + (avoid.has(q.id) ? 5 : 0) + rng() }));
-  keyed.sort((x, y) => x.k - y.k);
-  return keyed.slice(0, n).map((x) => x.q);
-}
-
-/**
- * 2–3 quests from where you are plus 1 wildcard. If the city has fewer than two that fit,
- * more wildcards fill up to three. `avoid` (shown before) goes last; `exclude` never shows,
- * e.g. the thing already picked for today or tomorrow. Photo quests never count: they are
- * short and fit almost any answer, so they come along "on the way" instead (see onTheWay).
- */
-export function suggest(
-  quests: Quest[],
-  ctx: DayContext,
-  a: Answers,
-  rng: Rng = Math.random,
-  avoid = new Set<string>(),
-  exclude = new Set<string>(),
-): Quest[] {
-  const ok = quests.filter((q) => !exclude.has(q.id) && fits(q, ctx, a));
-  const local = ok.filter((q) => q.category !== 'wildcard' && q.category !== 'photo' && ctx.cities.includes(q.city));
-  const wild = ok.filter((q) => q.category === 'wildcard' && (q.city === 'any' || ctx.cities.includes(q.city)));
-  const fromCity = pick(local, 3, a, rng, avoid);
-  const wildCount = fromCity.length >= 2 ? 1 : 3 - fromCity.length;
-  return [...fromCity, ...pick(wild, wildCount, a, rng, avoid)];
-}
 
 // ---- Photo quests along the way ----
 
 /** A stable number for a string (the same day and quest always give the same order). */
-function stableHash(s: string): number {
+export function stableHash(s: string): number {
   let h = 5381;
   for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0;
   return h >>> 0;
@@ -280,8 +250,8 @@ function openPhotoQuests(quests: Quest[], ctx: DayContext, exclude: Set<string>)
     .map((x) => x.q);
 }
 
-/** "On the way: keep an eye out for…": 1–2 open photo quests that suit the day's answers. */
-export function onTheWay(quests: Quest[], ctx: DayContext, a: Answers, exclude = new Set<string>(), n = 2): Quest[] {
+/** "On the way: keep an eye out for…": open photo quests that suit the day's answers (one by default). */
+export function onTheWay(quests: Quest[], ctx: DayContext, a: Answers, exclude = new Set<string>(), n = 1): Quest[] {
   return openPhotoQuests(quests, ctx, exclude)
     // Short by nature: time doesn't matter; weather, energy and who still do.
     .filter((q) => fits(q, ctx, { ...a, time: 'full' }))

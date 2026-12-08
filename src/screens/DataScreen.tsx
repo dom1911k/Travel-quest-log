@@ -156,14 +156,20 @@ export function DataScreen({ nav }: { nav: Nav }) {
             ))}
           </div>
         )}
-        <Button kind="outline" className="w-full" disabled={!!busy} onClick={() => void doImport(true)}>
-          <FolderOpen size={18} /> Choose a backup file
+        {backups && !backups.files.length && (
+          <p className="text-[15px]">
+            No backups found on this phone. After a reinstall Android hides the old ones from the app until you pick one: they're in{' '}
+            {backups.folder ?? 'Documents/Japan Quest/Backups'}.
+          </p>
+        )}
+        <Button kind={backups && !backups.files.length ? 'primary' : 'outline'} className="w-full" disabled={!!busy} onClick={() => void doImport(true)}>
+          <FolderOpen size={18} /> Find a backup file…
         </Button>
         <Button kind="quiet" className="w-full" disabled={!!busy} onClick={() => void doImport()}>
           <FileUp size={18} /> Restore from a .json or .zip elsewhere
         </Button>
         <p className="text-[14px] text-ink-soft">
-          Replaces the trip data on this phone. You'll be asked first. After a reinstall, older backups are found with “Choose a backup file”.
+          Replaces the trip data on this phone. You'll be asked first.
         </p>
       </Card>
       {(busy || msg) && (

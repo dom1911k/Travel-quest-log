@@ -13,10 +13,10 @@ import {
   isWorkday,
   lastDone,
   mergeQuests,
+  normalizeQuest,
   eyeOutFor,
   onTheWay,
   stayOn,
-  suggest,
   tripFromSeed,
   visitContext,
   type Answers,
@@ -36,15 +36,6 @@ const q = (over: Partial<Quest>): Quest => ({
   addedAt: 0,
   ...over,
 });
-
-/** Deterministic "random" for tests. */
-function seeded(n = 1): () => number {
-  let s = n;
-  return () => {
-    s = (s * 16807) % 2147483647;
-    return s / 2147483647;
-  };
-}
 
 describe('dayKey', () => {
   it('starts the day at 04:00 local time', () => {
@@ -106,57 +97,15 @@ describe('Give me a day', () => {
     expect(fits(q({ weather: 'dry' }), ctx, { ...dry, weather: 'rain' })).toBe(false);
     expect(fits(q({ energy: 'medium' }), ctx, { ...dry, energy: 'low' })).toBe(false);
     expect(fits(q({ duration: '2-3h' }), ctx, { ...dry, time: '1h' })).toBe(false);
-    expect(fits(q({ status: 'skipped' }), ctx, dry)).toBe(false);
-  });
-
-  it('gives 2–3 city quests plus one wildcard from the seed', () => {
-    const quests = mergeQuests([], (seed as Seed).quests!).quests;
-    const r = suggest(quests, ctx, dry, seeded());
-    const wild = r.filter((x) => x.category === 'wildcard');
-    expect(r.length).toBeGreaterThanOrEqual(3);
-    expect(r.length).toBeLessThanOrEqual(4);
-    expect(wild).toHaveLength(1);
-    expect(r.filter((x) => x.city === 'kagoshima').length).toBeGreaterThanOrEqual(2);
-  });
-
-  it('prefers quests not done yet, and date-bound ones first', () => {
-    const quests = [
-      q({ id: 'done', status: 'done' }),
-      q({ id: 'a' }),
-      q({ id: 'b' }),
-      q({ id: 'c' }),
-      q({ id: 'hint', dateHint: '2026-12-15' }),
-      q({ id: 'w', city: 'any', category: 'wildcard' }),
-    ];
-    const r = suggest(quests, ctx, dry, seeded(7)).map((x) => x.id);
-    expect(r[0]).toBe('hint');
-    expect(r).not.toContain('done');
-    expect(r).toContain('w');
-  });
-
-  it('never offers a quest that is already picked for the other day', () => {
-    const quests = ['a', 'b', 'c'].map((id) => q({ id }));
-    const r = suggest(quests, ctx, dry, seeded(), new Set(), new Set(['a']));
-    expect(r.map((x) => x.id).sort()).toEqual(['b', 'c']);
-  });
-
-  it('fills with wildcards when the city has little that fits', () => {
-    const quests = [q({ id: 'a' }), q({ id: 'w1', city: 'any', category: 'wildcard' }), q({ id: 'w2', city: 'any', category: 'wildcard' }), q({ id: 'w3', city: 'any', category: 'wildcard' })];
-    expect(suggest(quests, ctx, dry, seeded())).toHaveLength(3);
-  });
-
-  it('a shuffle shows different quests when there are any', () => {
-    const quests = ['a', 'b', 'c', 'd', 'e', 'f'].map((id) => q({ id }));
-    const first = suggest(quests, ctx, dry, seeded(3));
-    const second = suggest(quests, ctx, dry, seeded(3), new Set(first.map((x) => x.id)));
-    expect(second.map((x) => x.id).some((id) => first.some((f) => f.id === id))).toBe(false);
+    expect(fits(q({ status: 'dismissed' }), ctx, dry)).toBe(false);
+    expect(fits(q({ status: 'done' }), ctx, dry)).toBe(false);
   });
 });
 
 describe('mergeQuests', () => {
   it('adds new quests and never overwrites status, notes or photos', () => {
     const mine = q({ id: 'kag-kurobuta', title: 'Old title', status: 'done', doneAt: 5, note: 'So good', photo: 'photos/1.jpg' });
-    const user = q({ id: 'user-1', source: 'user', title: 'My shop' });
+    const user = q({ id: 'user-1', source: 'mine', title: 'My shop' });
     const r = mergeQuests([mine, user], [{ id: 'kag-kurobuta', title: 'Kurobuta shabu-shabu', why: 'new why' }, { id: 'new', title: 'New one', category: 'food', city: 'beppu' }]);
     const k = r.quests.find((x) => x.id === 'kag-kurobuta')!;
     expect(k).toMatchObject({ title: 'Kurobuta shabu-shabu', why: 'new why', status: 'done', doneAt: 5, note: 'So good', photo: 'photos/1.jpg' });
@@ -215,41 +164,23 @@ describe('solo or with Risa', () => {
     expect(fits(q({ with: 'solo' }), ctx, a('solo'))).toBe(true);
     expect(fits(q({ with: 'risa' }), ctx, a('solo'))).toBe(false);
   });
-  it('suggest never offers a solo quest for a day with Risa', () => {
-    const quests = mergeQuests([], (seed as Seed).quests!, 0).quests;
-    for (let i = 0; i < 30; i++) {
-      for (const s of suggest(quests, ctx, a('risa'))) expect(s.with).not.toBe('solo');
-      for (const s of suggest(quests, ctx, a('solo'))) expect(s.with).not.toBe('risa');
-    }
-  });
 });
 
 describe('photo quests along the way', () => {
   const dry: Answers = { weather: 'dry', energy: 'medium', time: '1h', who: 'solo' };
   const all = mergeQuests([], (seed as Seed).quests!).quests;
 
-  it('never take a place among the main suggestions', () => {
-    for (const city of ['tokyo', 'kagoshima', 'kirishima', 'miyazaki', 'beppu', 'yufuin', 'shonan', 'karuizawa']) {
-      for (let i = 1; i <= 20; i++) {
-        const r = suggest(all, { day: '2026-12-20', cities: [city], carDay: true }, dry, seeded(i));
-        expect(r.filter((x) => x.category === 'photo')).toEqual([]);
-      }
-    }
-    // Even when the city has nothing else.
-    const onlyPhoto = [q({ id: 'p1', category: 'photo' }), q({ id: 'p2', category: 'photo' }), q({ id: 'w', city: 'any', category: 'wildcard' })];
-    expect(suggest(onlyPhoto, { day: '2026-12-15', cities: ['kagoshima'], carDay: false }, dry, seeded()).map((x) => x.id)).toEqual(['w']);
-  });
-
-  it('come along as one or two open photo quests for the city that suit the day', () => {
+  it('come along as one open photo quest for the city that suits the day', () => {
     const ctx = { day: '2026-12-26', cities: ['beppu'], carDay: false };
-    const r = onTheWay(all, ctx, dry);
+    const r = onTheWay(all, ctx, dry, new Set(), 2);
+    expect(onTheWay(all, ctx, dry)).toHaveLength(1);
     expect(r.length).toBe(2);
     expect(r.every((x) => x.category === 'photo' && x.city === 'beppu')).toBe(true);
     // Rain leaves out the dry-only ones; done ones never come.
     const wet = onTheWay(all, ctx, { ...dry, weather: 'rain' }, new Set(), 10);
     expect(wet.every((x) => x.weather !== 'dry')).toBe(true);
     const done = all.map((x) => (x.id === r[0].id ? { ...x, status: 'done' as const } : x));
-    expect(onTheWay(done, ctx, dry).map((x) => x.id)).not.toContain(r[0].id);
+    expect(onTheWay(done, ctx, dry, new Set(), 2).map((x) => x.id)).not.toContain(r[0].id);
   });
 
   it("today's keep-an-eye-out stays the same all day and changes over the days", () => {
@@ -276,20 +207,28 @@ describe('seed v3', () => {
   it('merges over earlier data without touching statuses, notes, photos or your own "with"', () => {
     const v2: Quest[] = [
       q({ id: 'kag-kurobuta', title: 'Kurobuta', status: 'done', doneAt: 5, note: 'so good', photo: 'photos/a.jpg' }),
-      q({ id: 'kag-shochu', title: 'Shochu', status: 'skipped' }),
+      q({ id: 'kag-shochu', title: 'Shochu', status: 'dismissed' }),
       q({ id: 'kag-ramen', title: 'Ramen', with: 'risa', withSetByUser: true }),
       q({ id: 'tok-photo-signs', title: 'Signs', category: 'photo', status: 'done', doneAt: 7, photos: ['photos/s1.jpg', 'photos/s2.jpg'], note: 'Koenji' }),
-      q({ id: 'my-1', title: 'Mine', source: 'user' }),
+      q({ id: 'my-1', title: 'Mine', source: 'mine' }),
     ];
     const r = mergeQuests(v2, (seed as Seed).quests!, 9);
     const by = (id: string) => r.quests.find((x) => x.id === id)!;
     expect(by('kag-kurobuta')).toMatchObject({ status: 'done', doneAt: 5, note: 'so good', photo: 'photos/a.jpg', with: 'risa' });
-    expect(by('kag-shochu')).toMatchObject({ status: 'skipped', with: 'solo' });
+    expect(by('kag-shochu')).toMatchObject({ status: 'dismissed', with: 'solo' });
     expect(by('kag-ramen').with).toBe('risa'); // the seed says either, you said risa
     expect(by('tok-photo-signs')).toMatchObject({ status: 'done', doneAt: 7, photos: ['photos/s1.jpg', 'photos/s2.jpg'], note: 'Koenji' });
     expect(by('my-1').title).toBe('Mine');
     expect(by('kar-photo-tracks')).toMatchObject({ category: 'photo', status: 'open', with: 'either' });
     expect(r.quests.length).toBe(89 + 1);
     expect((seed as Seed).collections?.map((c) => c.id)).toEqual(expect.arrayContaining(['col-baths', 'col-sitspots', 'col-trails']));
+  });
+});
+
+describe('round 4 quest names', () => {
+  it('turns your old quests into "mine" and "skipped" into dismissed', () => {
+    expect(normalizeQuest({ id: 'a', source: 'user', status: 'skipped' })).toEqual({ id: 'a', source: 'mine', status: 'dismissed' });
+    const seedQuest = { id: 'b', source: 'seed', status: 'open' };
+    expect(normalizeQuest(seedQuest)).toBe(seedQuest);
   });
 });

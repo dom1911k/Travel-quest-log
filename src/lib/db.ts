@@ -1,6 +1,7 @@
 import Dexie, { type EntityTable } from 'dexie';
 import seedJson from '../../seed-quests.json';
-import { addDays, dayKey, mergeQuests, tripFromSeed, type Category, type Quest, type Seed, type Trip, type With } from './trip';
+import { addDays, dayKey, mergeQuests, normalizeQuest, tripFromSeed, type Category, type Quest, type Seed, type Trip, type With } from './trip';
+import type { Shortlists, StayPick } from './shortlist';
 import type { Omiyage } from './journal';
 import { addPhotos, makeCover, migrateQuest, nextStar, type Moment, type TodoPhoto } from './album';
 import { builtInTodos, migrateDay, JOURNAL, type LegacyDay, type Todo } from './todos';
@@ -79,6 +80,20 @@ db.version(4)
     if ((await tx.table('todos').count()) === 0) await tx.table('todos').bulkAdd(builtInTodos(dayKey()));
     await tx.table('meta').put({ key: 'todosMade', value: true });
   });
+
+// Round 4, part C: your own quests are `mine`, and "Not for me" is `dismissed`.
+db.version(5)
+  .stores({})
+  .upgrade((tx) =>
+    tx
+      .table('quests')
+      .toCollection()
+      .modify((q: Quest) => {
+        const m = normalizeQuest(q);
+        q.source = m.source;
+        q.status = m.status;
+      }),
+  );
 
 /** A fresh install has no upgrade to run: make the built-in to-dos once. */
 export async function ensureTodos(): Promise<void> {
@@ -289,7 +304,20 @@ async function unstarGone(paths: string[]) {
 }
 
 export const reopen = (id: string) => db.quests.update(id, { status: 'open', doneAt: undefined });
-export const skip = (id: string) => db.quests.update(id, { status: 'skipped' });
+/** "Not for me": out of every list and suggestion, into the collapsed Dismissed list. Returns Undo. */
+export async function dismissQuest(id: string): Promise<() => Promise<void>> {
+  const old = await db.quests.get(id);
+  await db.quests.update(id, { status: 'dismissed' });
+  return async () => {
+    if (old) await db.quests.update(id, { status: old.status });
+  };
+}
+
+/** A stay's shortlist, or that you skipped picking one (the proposal applies). */
+export async function setStayPick(key: string, pick: StayPick) {
+  const all = await getMeta<Shortlists>('shortlists', {});
+  await setMeta('shortlists', { ...all, [key]: pick });
+}
 
 /** Your own "who": a later seed update leaves it alone. */
 export const setWith = (id: string, w: With) => db.quests.update(id, { with: w, withSetByUser: true });
@@ -308,7 +336,7 @@ export async function quickAdd(o: { title: string; category: Category; city: str
     duration: o.duration,
     with: o.with && o.with !== 'either' ? o.with : undefined,
     status: 'open',
-    source: 'user',
+    source: 'mine',
     addedAt: Date.now(),
   });
   return id;
@@ -352,7 +380,7 @@ export async function importWeb(web: Backup['web']): Promise<void> {
   await db.transaction('rw', [db.quests, db.days, db.omiyage, db.meta, db.moments, db.todos], async () => {
     await Promise.all([db.quests.clear(), db.days.clear(), db.omiyage.clear(), db.meta.clear(), db.moments.clear(), db.todos.clear()]);
     // An export from before round 2 still has `photo` on quests.
-    await db.quests.bulkPut((web.quests as Quest[]).map(migrateQuest));
+    await db.quests.bulkPut((web.quests as Quest[]).map((q) => normalizeQuest(migrateQuest(q))));
     await db.moments.bulkPut((web.moments ?? []) as Moment[]);
     // An export from before round 4 has habit flags on days and no to-dos.
     await db.days.bulkPut((web.days as DayRecord[]).map(migrateDay));
