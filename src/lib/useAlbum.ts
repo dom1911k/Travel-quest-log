@@ -7,6 +7,8 @@ import { useDayKey, useTrip } from './useToday';
 
 export interface Album {
   trip: Trip;
+  /** The guard day, YYYY-MM-DD. */
+  today: string;
   quests: Quest[];
   moments: Moment[];
   collections: Collection[];
@@ -36,6 +38,7 @@ export function useAlbum(): Album | undefined {
     const stars = new Map(days.filter((d) => d.star).map((d) => [d.day, d.star!]));
     return {
       trip,
+      today,
       quests,
       moments,
       collections,

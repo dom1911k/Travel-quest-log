@@ -1,13 +1,13 @@
 import { Check } from 'lucide-react';
 import type { Nav } from '../App';
-import { Screen } from '../components/ui';
+import { Screen, Skeleton } from '../components/ui';
 import { setMeta } from '../lib/db';
 import { cityName, dayInfo, dayKey, tripCities } from '../lib/trip';
 import { useTrip } from '../lib/useToday';
 
 export function CityScreen({ nav }: { nav: Nav }) {
   const { trip, override } = useTrip();
-  if (!trip || override === undefined) return <Screen title="Current city" onBack={nav.back}>{null}</Screen>;
+  if (!trip || override === undefined) return <Screen title="Current city" onBack={nav.back}><Skeleton /></Screen>;
   const auto = dayInfo(trip, dayKey());
 
   const choose = async (c: string | null) => {

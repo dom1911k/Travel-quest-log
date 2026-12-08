@@ -22,10 +22,13 @@ export function openViewerAt(items: AlbumPhoto[], path: string) {
   openViewer(items, Math.max(0, items.findIndex((p) => p.path === path)));
 }
 
+const CLOSE_AT = 120;
+const TAP_ZOOM = 2.5;
+
 const WHEN = new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 const DAY = new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
 
-function Img({ path, scale, pan }: { path: string; scale: number; pan: { x: number; y: number } }) {
+function Img({ path, scale, pan, smooth }: { path: string; scale: number; pan: { x: number; y: number }; smooth: boolean }) {
   const [src, setSrc] = useState<string>();
   useEffect(() => {
     let live = true;
@@ -40,7 +43,7 @@ function Img({ path, scale, pan }: { path: string; scale: number; pan: { x: numb
       alt=""
       draggable={false}
       className="max-h-full max-w-full select-none object-contain"
-      style={{ transform: `translate(${pan.x}px, ${pan.y}px) scale(${scale})`, transition: scale === 1 ? 'transform 150ms' : undefined }}
+      style={{ transform: `translate(${pan.x}px, ${pan.y}px) scale(${scale})`, transition: scale === 1 || smooth ? 'transform 180ms' : undefined }}
     />
   ) : null;
 }
@@ -62,10 +65,13 @@ export function PhotoViewerHost() {
 function Viewer({ state, onClose }: { state: { items: AlbumPhoto[]; index: number }; onClose: () => void }) {
   const [index, setIndex] = useState(state.index);
   const [dx, setDx] = useState(0);
+  const [dy, setDy] = useState(0);
+  const [smooth, setSmooth] = useState(false);
+  const area = useRef<HTMLDivElement>(null);
   const [scale, setScale] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const pointers = useRef(new Map<number, { x: number; y: number }>());
-  const gesture = useRef<{ startX: number; startY: number; dist?: number; scale: number; pan: { x: number; y: number } } | null>(null);
+  const gesture = useRef<{ startX: number; startY: number; dist?: number; scale: number; pan: { x: number; y: number }; axis?: 'x' | 'y' } | null>(null);
   const lastTap = useRef(0);
   const item = state.items[index];
   const rec = useLiveQuery(() => db.days.get(item.day), [item.day]);
@@ -78,6 +84,7 @@ function Viewer({ state, onClose }: { state: { items: AlbumPhoto[]; index: numbe
   };
 
   const down = (e: React.PointerEvent) => {
+    setSmooth(false);
     (e.target as Element).setPointerCapture?.(e.pointerId);
     pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
     const ps = [...pointers.current.values()];
@@ -101,7 +108,12 @@ function Viewer({ state, onClose }: { state: { items: AlbumPhoto[]; index: numbe
       const mx = e.clientX - g.startX;
       const my = e.clientY - g.startY;
       if (scale > 1) setPan({ x: g.pan.x + mx, y: g.pan.y + my });
-      else setDx(mx);
+      else {
+        // At normal size, the first clear direction decides: sideways to swipe, down to close.
+        if (!g.axis && Math.hypot(mx, my) > 10) g.axis = Math.abs(my) > Math.abs(mx) && my > 0 ? 'y' : 'x';
+        if (g.axis === 'x') setDx(mx);
+        else if (g.axis === 'y') setDy(Math.max(0, my));
+      }
     }
   };
   const up = (e: React.PointerEvent) => {
@@ -118,16 +130,28 @@ function Viewer({ state, onClose }: { state: { items: AlbumPhoto[]; index: numbe
       setScale(1);
       setPan({ x: 0, y: 0 });
     }
+    if (scale === 1 && g?.axis === 'y' && dy > CLOSE_AT) return onClose();
     if (scale === 1 && Math.abs(dx) > 60) go(dx < 0 ? 1 : -1);
     else if (g && Math.abs(e.clientX - g.startX) < 8 && Math.abs(e.clientY - g.startY) < 8) {
       const now = Date.now();
       if (now - lastTap.current < 300) {
-        setScale(scale > 1 ? 1 : 2.5);
-        setPan({ x: 0, y: 0 });
-      }
-      lastTap.current = now;
+        if (scale > 1) {
+          setScale(1);
+          setPan({ x: 0, y: 0 });
+        } else {
+          // Zoom in toward the tapped point: it stays under the finger.
+          const r = area.current?.getBoundingClientRect();
+          const cx = r ? r.left + r.width / 2 : e.clientX;
+          const cy = r ? r.top + r.height / 2 : e.clientY;
+          setSmooth(true);
+          setScale(TAP_ZOOM);
+          setPan({ x: -(TAP_ZOOM - 1) * (e.clientX - cx), y: -(TAP_ZOOM - 1) * (e.clientY - cy) });
+        }
+        lastTap.current = 0;
+      } else lastTap.current = now;
     }
     setDx(0);
+    setDy(0);
   };
 
   const label = item.kind === 'journal' ? 'Journal page' : (item.title ?? (item.kind === 'moment' ? 'Moment' : ''));
@@ -135,14 +159,12 @@ function Viewer({ state, onClose }: { state: { items: AlbumPhoto[]; index: numbe
   const when = item.kind === 'journal' ? DAY.format(new Date(`${item.day}T12:00`)) : WHEN.format(new Date(item.at));
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col bg-[#14120f] text-[#f4efe4] fade-in">
+    <div className="fixed inset-0 z-50 flex flex-col text-[#f4efe4] fade-in" style={{ background: `rgba(20, 18, 15, ${1 - Math.min(dy, 400) / 500})` }}>
       <div className="pt-safe flex items-center gap-1 px-2 pb-1">
         <button onClick={onClose} aria-label="Close" className="flex h-12 w-12 items-center justify-center rounded-full active:bg-white/10">
           <X size={24} />
         </button>
-        <span className="flex-1 text-center text-[13px] text-[#f4efe4]/60 tabular-nums">
-          {state.items.length > 1 ? `${index + 1} / ${state.items.length}` : ''}
-        </span>
+        <span className="flex-1" />
         <button
           onClick={() => void toggleStar(item.day, item.path)}
           aria-label={starred ? 'Photo of the day (tap to unstar)' : 'Make it the photo of the day'}
@@ -157,15 +179,27 @@ function Viewer({ state, onClose }: { state: { items: AlbumPhoto[]; index: numbe
         )}
       </div>
       <div
+        ref={area}
         className="relative flex min-h-0 flex-1 touch-none items-center justify-center overflow-hidden"
         onPointerDown={down}
         onPointerMove={move}
         onPointerUp={up}
         onPointerCancel={up}
       >
-        <div className="flex h-full w-full items-center justify-center" style={{ transform: `translateX(${dx}px)`, transition: dx === 0 ? 'transform 150ms' : undefined }}>
-          <Img path={item.path} scale={scale} pan={pan} />
+        <div
+          className="flex h-full w-full items-center justify-center"
+          style={{
+            transform: `translate(${dx}px, ${dy}px) scale(${1 - Math.min(dy, 400) / 1600})`,
+            transition: dx === 0 && dy === 0 ? 'transform 150ms' : undefined,
+          }}
+        >
+          <Img path={item.path} scale={scale} pan={pan} smooth={smooth} />
         </div>
+        {state.items.length > 1 && (
+          <span className="pointer-events-none absolute right-3 top-2 rounded-full bg-black/45 px-2.5 py-1 text-[13px] tabular-nums text-[#f4efe4]/85">
+            {index + 1} / {state.items.length}
+          </span>
+        )}
       </div>
       <div className="pb-safe px-5 pt-3 pb-4">
         {starred && <p className="mb-1 text-[12px] font-bold tracking-wider text-[#e8c36a]">PHOTO OF THE DAY</p>}

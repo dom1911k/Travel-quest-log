@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import type { Nav } from '../App';
-import { Card, Screen } from '../components/ui';
+import { Card, Screen, Skeleton } from '../components/ui';
 import { db } from '../lib/db';
 import { countdown } from '../lib/format';
 import { Guard, type LogEntry } from '../lib/guard';
@@ -50,6 +50,7 @@ export function ReviewScreen({ nav }: { nav: Nav }) {
           <ChevronRight size={24} />
         </button>
       </div>
+      {!r && <Skeleton blocks={['h-40', 'h-28']} />}
       {r && (
         <>
           <Card className="divide-y divide-line py-1">

@@ -2,17 +2,23 @@ import { useEffect, useState } from 'react';
 import { AppWindow, Plus, X } from 'lucide-react';
 import type { Nav } from '../App';
 import { DelayedNotice, PendingList } from '../components/PendingList';
-import { Button, Card, Screen } from '../components/ui';
+import { Button, Card, Screen, Skeleton } from '../components/ui';
 import { Sheet } from '../components/Sheet';
 import { AppPicker } from '../components/AppPicker';
 import { Guard, type InstalledApp, type InsteadItem, type PendingChange, type Profile } from '../lib/guard';
 import { hhmm, parseHhmm } from '../lib/format';
 import { windowValid } from '../lib/pending';
 import { useAppLabels, useRules } from '../lib/useRules';
+import { ask } from '../components/Confirm';
 
 const THRESHOLDS = [10, 15, 20, 30];
-export const STRICT_QUESTION =
-  'On this device, strict mode takes away the evening window and the emergency pass right now. Going back to the phone profile takes 24 hours. Switch to strict?';
+/** Asked before switching a protected guard to the strict profile. */
+export const askStrict = () =>
+  ask({
+    title: 'Switch to strict?',
+    text: 'On this device, strict mode takes away the evening window and the emergency pass right now. Going back to the phone profile takes 24 hours.',
+    action: 'Switch to strict',
+  });
 const LENGTHS = [10, 15, 20, 30];
 
 interface Draft {
@@ -41,7 +47,7 @@ export function GuardSettingsScreen({ nav }: { nav: Nav }) {
     setLatest(hhmm(r.rules.windowLatestStartMin));
   }, [r, dirty]);
 
-  if (!s || !r) return <Screen title="Guard rules" onBack={nav.back}>{null}</Screen>;
+  if (!s || !r) return <Screen title="Guard rules" onBack={nav.back}><Skeleton /></Screen>;
 
   const change = (patch: Partial<Draft>) => {
     setS({ ...s, ...patch });
@@ -65,7 +71,7 @@ export function GuardSettingsScreen({ nav }: { nav: Nav }) {
 
   const save = async () => {
     if (startMin === null || latestMin === null) return;
-    if (s.profile === 'strict' && r.current.profile !== 'strict' && r.protected && !confirm(STRICT_QUESTION)) return;
+    if (s.profile === 'strict' && r.current.profile !== 'strict' && r.protected && !(await askStrict())) return;
     if (!windowOk) return;
     setError(null);
     let res;

@@ -1,18 +1,21 @@
-import { useState } from 'react';
+import { Fragment, useState, type ReactNode } from 'react';
 import { Check, Compass, Eye, MapPin, Plus, Settings, ShieldCheck } from 'lucide-react';
 import type { Nav } from '../App';
-import { Button, Card, Screen } from '../components/ui';
+import { Button, Card, Screen, Skeleton } from '../components/ui';
 import { UpdateNotice } from '../components/Updates';
 import { WindowCard } from '../components/GuardCard';
 import { HabitStrip } from '../components/HabitStrip';
+import { ThisEvening } from '../components/ThisEvening';
 import { QuestCard } from '../components/QuestCard';
 import { DoneSheet } from '../components/DoneSheet';
 import { QuickAddSheet } from '../components/QuickAddSheet';
-import { CaptureButton } from '../components/Moment';
+import { CaptureButton, CaptureHint } from '../components/Moment';
 import { permissions, requiredDone, useGuardStatus } from '../lib/useGuardStatus';
 import { useGuardState, useTick } from '../lib/useGuardState';
 import { useDayRecord, useQuests, useToday } from '../lib/useToday';
 import { mapsHref } from '../lib/maps';
+import { useAlbum } from '../lib/useAlbum';
+import { todaySections, type TodaySection } from '../lib/todayOrder';
 import { ago, cityName, eyeOutFor, isLongHike, isOnsen, lastDone, type Category, type Quest } from '../lib/trip';
 
 const DATE = new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
@@ -24,6 +27,7 @@ export function TodayScreen({ nav }: { nav: Nav }) {
   const quests = useQuests();
   const rec = useDayRecord(t?.today.day ?? '');
   const tomorrowRec = useDayRecord(t?.tomorrow.day ?? '');
+  const album = useAlbum();
   const now = useTick(!!state && (state.window.state === 'ACTIVE' || state.timer.running));
   const [doneQuest, setDoneQuest] = useState<Quest>();
   const [logPreset, setLogPreset] = useState<{ title: string; category: Category; duration?: string }>();
@@ -31,12 +35,13 @@ export function TodayScreen({ nav }: { nav: Nav }) {
   const perms = status ? permissions(status).filter((p) => !p.optional) : [];
   const switchesOn = perms.filter((p) => p.ok && !p.warn).length;
 
-  if (!t) return <Screen title="Today">{null}</Screen>;
+  if (!t) return <Screen title="Today"><Skeleton blocks={['h-32', 'h-24', 'h-20']} /></Screen>;
   const { today, tomorrow } = t;
   const thing = quests?.find((q) => q.id === rec?.questId);
   const tomorrowThing = quests?.find((q) => q.id === tomorrowRec?.questId);
   const hour = new Date(now).getHours();
-  const evening = hour >= 18 || hour < 4;
+  const order = todaySections(hour);
+  const evening = order[0] === 'thisEvening';
 
   // One open photo quest for here, the same all day: a quiet line, not a task.
   const eye = quests ? eyeOutFor(quests, { day: today.day, cities: today.cities, carDay: today.carDay }, new Set(rec?.questId ? [rec.questId] : [])) : undefined;
@@ -44,41 +49,14 @@ export function TodayScreen({ nav }: { nav: Nav }) {
   const lastOnsen = quests && lastDone(quests, isOnsen);
   const lastHike = quests && lastDone(quests, isLongHike);
 
-  const subtitle = (
-    <>
-      {DATE.format(new Date())}
-      {today.workday ? ' · workday' : ''}
-      {today.carDay ? ' · car day' : ''}
-      {today.dayTrip && <span className="block text-[14px] text-ink-faint">Day trip option: {today.dayTrip.label}</span>}
-    </>
-  );
-
-  return (
-    <Screen title={today.overridden ? today.label : cityName(today.city)} subtitle={subtitle} right={
-        <div className="mt-1 flex items-center gap-1">
-          <CaptureButton />
-          <button onClick={() => nav.open('settings')} aria-label="Settings" className="flex h-12 w-12 items-center justify-center rounded-full text-ink-soft active:bg-line/60">
-            <Settings size={23} />
-          </button>
-        </div>
-      }
-    >
-      <UpdateNotice />
-      {status && !requiredDone(status) && (
-        <Card>
-          <div className="flex items-start gap-3">
-            <ShieldCheck size={24} className="text-ink-faint" />
-            <div className="flex-1">
-              <h3 className="text-[17px]">Guard setup</h3>
-              <p className="mt-0.5 text-[15px] text-ink-soft">{`${switchesOn} of ${perms.length} switches on.`}</p>
-            </div>
-          </div>
-          <Button className="mt-3 w-full" onClick={() => nav.open('setup')}>
-            Set up the guard
-          </Button>
-        </Card>
-      )}
-
+  const sections: Record<TodaySection, ReactNode> = {
+    thisEvening: (
+      <div id="evening" className="scroll-mt-4">
+        <ThisEvening today={today} tomorrow={tomorrow} rec={rec} tomorrowThing={tomorrowThing} photos={album?.dayPhotos(today.day) ?? []} nav={nav} />
+      </div>
+    ),
+    thing: (
+      <>
       {thing ? (
         <Card>
           <p className="mb-2 text-[12px] font-bold tracking-wider text-ink-faint">TODAY'S ONE THING</p>
@@ -118,13 +96,21 @@ export function TodayScreen({ nav }: { nav: Nav }) {
           </span>
         </button>
       )}
-
-      <div id="evening" className="scroll-mt-4" />
-      <HabitStrip info={today} rec={rec} guard={state} now={now} nav={nav} />
-
+      </>
+    ),
+    habits: (
+      <>
+            <HabitStrip info={today} rec={rec} guard={state} now={now} nav={nav} hideJournal={evening} />
+      </>
+    ),
+    window: (
+      <>
       <WindowCard state={state} setState={setState} refresh={refresh} now={now} nav={nav} />
-
-      {(evening || tomorrowThing) && (
+      </>
+    ),
+    tomorrow: (
+      <>
+      {tomorrowThing && (
         <Card>
           <p className="mb-2 text-[12px] font-bold tracking-wider text-ink-faint">TOMORROW</p>
           {tomorrow.city !== today.city && <p className="mb-2 text-[15px] text-ink-soft">Tomorrow you're in {cityName(tomorrow.city)}.</p>}
@@ -142,13 +128,59 @@ export function TodayScreen({ nav }: { nav: Nav }) {
           )}
         </Card>
       )}
-
+      </>
+    ),
+    facts: (
+      <>
       {quests && (
         <div className="space-y-1 px-1 text-[15px] text-ink-soft">
           <Fact label="Last onsen/sento" day={lastOnsen} today={today.day} onLog={() => setLogPreset({ title: 'Sento', category: 'onsen' })} />
           <Fact label="Last 3h+ hike" day={lastHike} today={today.day} onLog={() => setLogPreset({ title: 'Hike', category: 'nature', duration: '3h+' })} />
         </div>
       )}
+      </>
+    ),
+  };
+
+  const subtitle = (
+    <>
+      {DATE.format(new Date())}
+      {today.workday ? ' · workday' : ''}
+      {today.carDay ? ' · car day' : ''}
+      {today.dayTrip && <span className="block text-[14px] text-ink-faint">Day trip option: {today.dayTrip.label}</span>}
+    </>
+  );
+
+  return (
+    <Screen title={today.overridden ? today.label : cityName(today.city)} subtitle={subtitle} right={
+        <div className="mt-1 flex items-center gap-1">
+          <CaptureButton />
+          <button onClick={() => nav.open('settings')} aria-label="Settings" className="flex h-12 w-12 items-center justify-center rounded-full text-ink-soft active:bg-line/60">
+            <Settings size={23} />
+          </button>
+        </div>
+      }
+    >
+      <CaptureHint />
+      <UpdateNotice />
+      {status && !requiredDone(status) && (
+        <Card>
+          <div className="flex items-start gap-3">
+            <ShieldCheck size={24} className="text-ink-faint" />
+            <div className="flex-1">
+              <h3 className="text-[17px]">Guard setup</h3>
+              <p className="mt-0.5 text-[15px] text-ink-soft">{`${switchesOn} of ${perms.length} switches on.`}</p>
+            </div>
+          </div>
+          <Button className="mt-3 w-full" onClick={() => nav.open('setup')}>
+            Set up the guard
+          </Button>
+        </Card>
+      )}
+
+      {order.map((k) => (
+        <Fragment key={k}>{sections[k]}</Fragment>
+      ))}
 
       {doneQuest && <DoneSheet quest={doneQuest} onClose={() => setDoneQuest(undefined)} />}
       {logPreset && (
@@ -169,7 +201,7 @@ function Fact({ label, day, today, onLog }: { label: string; day?: string; today
       <span className="flex-1">
         {label}: {day ? ago(day, today) : 'not yet this trip'}
       </span>
-      <button onClick={onLog} aria-label={`Log: ${label}`} className="flex h-9 w-9 items-center justify-center rounded-full text-ink-faint active:bg-line/60">
+      <button onClick={onLog} aria-label={`Log: ${label}`} className="-mr-1 flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-ink-faint active:bg-line/60">
         <Plus size={18} />
       </button>
     </div>

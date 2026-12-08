@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Globe, Plus, X } from 'lucide-react';
 import type { Nav } from '../App';
 import { DelayedNotice, PendingList } from '../components/PendingList';
-import { Button, Card, Screen } from '../components/ui';
+import { Button, Card, Screen, Skeleton } from '../components/ui';
 import { Guard, type PendingChange } from '../lib/guard';
 import { useRules } from '../lib/useRules';
 
@@ -17,7 +17,7 @@ export function AllowedSitesScreen({ nav }: { nav: Nav }) {
   const { r, setR } = useRules();
   const [input, setInput] = useState('');
   const [delayed, setDelayed] = useState<PendingChange[]>();
-  if (!r) return <Screen title="Allowed sites" onBack={nav.back}>{null}</Screen>;
+  if (!r) return <Screen title="Allowed sites" onBack={nav.back}><Skeleton /></Screen>;
   const domain = cleanDomain(input);
 
   const save = async (domains: string[]) => {

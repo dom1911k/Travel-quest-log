@@ -1,14 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
 import { CalendarDays, NotebookPen, Star } from 'lucide-react';
 import type { Nav } from '../App';
-import { Screen } from '../components/ui';
+import { Screen, Skeleton } from '../components/ui';
 import { PhotoThumb } from '../components/Photo';
 import { openViewerAt } from '../components/PhotoViewer';
 import { CollectionsList } from './CollectionScreen';
-import { firstPhotos, wall, type AlbumDay, type Chapter, type Entry } from '../lib/album';
+import { chapterOrder, firstPhotos, quietRuns, quietStays, wall, type AlbumDay, type Chapter, type Entry, type Moment, type QuietRun, type QuietStay } from '../lib/album';
 import { useAlbum, type Album } from '../lib/useAlbum';
 import { cityName, type Quest } from '../lib/trip';
 import { DoneSheet } from '../components/DoneSheet';
+import { MomentSheet } from '../components/Moment';
 
 type View = 'story' | 'wall' | 'collections';
 // Remembered while the app runs, like the Quests filters.
@@ -59,7 +60,7 @@ export function AlbumScreen({ nav }: { nav: Nav }) {
         {seg('wall', 'Wall')}
         {seg('collections', 'Collections')}
       </div>
-      {!album ? null : view === 'collections' ? (
+      {!album ? <Skeleton blocks={['h-64', 'h-40']} /> : view === 'collections' ? (
         <CollectionsList album={album} nav={nav} />
       ) : view === 'wall' ? (
         <Wall album={album} />
@@ -83,22 +84,109 @@ function Empty({ album }: { album: Album }) {
 }
 
 function Story({ album, nav }: { album: Album; nav: Nav }) {
-  const chs = [...album.chapters].reverse(); // the stay you're in first
-  if (!album.photos.length && !album.quests.some((q) => q.status === 'done')) return <Empty album={album} />;
+  const today = album.today;
+  // The stay you're in first, newest to oldest; stays that passed with nothing saved are one line.
+  const rows: (Chapter | QuietStay)[] = [...album.chapters, ...quietStays(album.trip, today, album.chapters)].sort(
+    (a, b) => chapterOrder(b.key) - chapterOrder(a.key),
+  );
+  // Quiet stays next to each other share one block.
+  const groups: (Chapter | QuietStay[])[] = [];
+  for (const r of rows) {
+    const last = groups[groups.length - 1];
+    if ('days' in r) groups.push(r);
+    else if (Array.isArray(last)) last.push(r);
+    else groups.push([r]);
+  }
+  const refs = useRef(new Map<string, { section: HTMLElement | null; card: HTMLElement | null }>());
+  const [sticky, setSticky] = useState<Chapter>();
+  const empty = !album.photos.length && !album.quests.some((q) => q.status === 'done');
+
+  // Land on today's chapter: it's first unless something is dated later.
+  useEffect(() => {
+    const current = album.chapters.find((c) => c.current);
+    const el = current && refs.current.get(current.key)?.section;
+    if (el && window.scrollY < 10 && rows[0]?.key !== current.key) window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - 12);
+    // Only on arrival.
+  }, []);
+
+  // Once a chapter's card has scrolled away, its name stays at the top.
+  useEffect(() => {
+    let frame = 0;
+    const check = () => {
+      frame = 0;
+      let found: Chapter | undefined;
+      for (const c of album.chapters) {
+        const r = refs.current.get(c.key);
+        if (!r?.section || !r.card) continue;
+        const sec = r.section.getBoundingClientRect();
+        if (sec.top < 60 && sec.bottom > 60 && r.card.getBoundingClientRect().bottom < 0) found = c;
+      }
+      setSticky((old) => (old?.key === found?.key ? old : found));
+    };
+    const onScroll = () => {
+      if (!frame) frame = requestAnimationFrame(check);
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    check();
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      if (frame) cancelAnimationFrame(frame);
+    };
+  }, [album.chapters]);
+
+  if (empty) return <Empty album={album} />;
   return (
     <div className="space-y-8">
-      {chs.map((c) => (
-        <ChapterView key={c.key} c={c} album={album} nav={nav} />
-      ))}
+      {sticky && (
+        <div className="pt-safe fixed inset-x-0 top-0 z-30 border-b border-line bg-washi/95 backdrop-blur-sm fade-in">
+          <div className="mx-auto flex max-w-xl items-baseline gap-2 px-5 pb-2">
+            <span className="font-display text-[19px]">{chapterTitle(sticky)}</span>
+            <span className="text-[14px] text-ink-soft">{range(sticky.from, sticky.to)}</span>
+          </div>
+        </div>
+      )}
+      {groups.map((g) =>
+        'days' in g ? (
+          <ChapterView
+            key={g.key}
+            c={g}
+            album={album}
+            nav={nav}
+            refs={(section, card) => {
+              refs.current.set(g.key, { section, card });
+            }}
+          />
+        ) : (
+          <div key={g[0].key} className="space-y-1 px-2">
+            {g.map((q) => (
+              <p key={q.key} className="text-[15px] leading-snug text-ink-faint">
+                <span className="font-display text-[17px] text-ink-soft">{cityName(q.city)}</span> · {range(q.from, q.to)} · {q.work ? 'work days' : 'nothing saved'}
+              </p>
+            ))}
+          </div>
+        ),
+      )}
     </div>
   );
 }
 
-function ChapterView({ c, album, nav }: { c: Chapter; album: Album; nav: Nav }) {
-  const days = [...c.days].reverse();
+const quietLabel = (q: QuietRun) => {
+  const one = q.from === q.to;
+  return `${range(q.from, q.to)} · ${q.work ? (one ? 'work day' : 'work days') : one ? 'a quiet day' : 'quiet days'}`;
+};
+
+function ChapterView({ c, album, nav, refs }: { c: Chapter; album: Album; nav: Nav; refs: (section: HTMLElement | null, card: HTMLElement | null) => void }) {
+  const section = useRef<HTMLElement>(null);
+  const card = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    refs(section.current, card.current);
+  });
+  // Days with something in them, and the quiet stretches between, newest first.
+  const quiet = c.key.startsWith('stay-') ? quietRuns(c.from, c.to, album.today, new Set(c.days.map((d) => d.day)), album.trip.workdays) : [];
+  const items: (AlbumDay | QuietRun)[] = [...c.days, ...quiet].sort((a, b) => (('day' in a ? a.day : a.from) < ('day' in b ? b.day : b.from) ? 1 : -1));
   return (
-    <section className="space-y-4">
-      <div className="overflow-hidden rounded-3xl border border-line bg-paper">
+    <section ref={section} className="space-y-4">
+      <div ref={card} className="overflow-hidden rounded-3xl border border-line bg-paper">
         {c.cover && (
           <button className="block w-full" onClick={() => openViewerAt(album.photos.filter((p) => p.day >= c.from && p.day <= c.to), c.cover!)}>
             <PhotoThumb path={c.cover} className="aspect-[16/10] w-full" />
@@ -112,12 +200,18 @@ function ChapterView({ c, album, nav }: { c: Chapter; album: Album; nav: Nav }) 
           </p>
         </div>
       </div>
-      {days.length === 0 && (
+      {c.days.length === 0 && (
         <p className="px-2 text-center font-display text-[18px] text-ink-soft">Your first photo will start the {chapterTitle(c)} chapter.</p>
       )}
-      {days.map((d) => (
-        <DayView key={d.day} d={d} album={album} nav={nav} />
-      ))}
+      {items.map((d) =>
+        'day' in d ? (
+          <DayView key={d.day} d={d} album={album} nav={nav} />
+        ) : (
+          <p key={d.from} className="px-1 text-[14px] text-ink-faint">
+            {quietLabel(d)}
+          </p>
+        ),
+      )}
     </section>
   );
 }
@@ -174,16 +268,30 @@ function EntryView({ e, open, nav, album }: { e: Entry; open: (p: string) => voi
     );
   }
   if (e.kind === 'quest') return <QuestEntry q={e.quest} at={e.at} open={open} nav={nav} />;
-  const m = e.moment;
-  const linked = (m.questId && album.quests.find((q) => q.id === m.questId)?.title) || (m.collectionId && album.collections.find((c) => c.id === m.collectionId)?.title);
+  return <MomentEntry m={e.moment} open={open} album={album} />;
+}
+
+function MomentEntry({ m, open, album }: { m: Moment; open: (p: string) => void; album: Album }) {
+  const [editing, setEditing] = useState(false);
+  const linked = [m.questId && album.quests.find((q) => q.id === m.questId)?.title, m.collectionId && album.collections.find((c) => c.id === m.collectionId)?.title]
+    .filter(Boolean)
+    .join(' · ');
   return (
     <div className="rounded-2xl border border-line bg-paper p-3">
-      {m.text && <p className="font-display text-[17px] leading-snug">{m.text}</p>}
-      <p className="text-[12px] text-ink-faint">
-        {linked ? `${linked} · ` : ''}
-        {TIME.format(new Date(m.at))}
-      </p>
+      <button onClick={() => setEditing(true)} className="block w-full text-left" aria-label="Edit this moment">
+        {m.text && <span className="block font-display text-[17px] leading-snug">{m.text}</span>}
+        <span className="block text-[12px] text-ink-faint">
+          {linked ? `${linked} · ` : ''}
+          {TIME.format(new Date(m.at))}
+        </span>
+      </button>
       <Thumbs paths={m.photos} open={open} />
+      {!m.text && (
+        <button onClick={() => setEditing(true)} className="mt-1 -ml-1 min-h-10 rounded-lg px-1 text-[14px] font-semibold text-indigo active:bg-indigo-soft">
+          Add a line
+        </button>
+      )}
+      {editing && <MomentSheet moment={m} onClose={() => setEditing(false)} />}
     </div>
   );
 }

@@ -5,6 +5,7 @@ import { Button, Card, Screen } from '../components/ui';
 import { Guard } from '../lib/guard';
 import { countdown } from '../lib/format';
 import { useGuardState, useTick } from '../lib/useGuardState';
+import { ask } from '../components/Confirm';
 
 const LENGTHS = [15, 20, 30];
 const MIN_WHERE = 8;
@@ -33,7 +34,14 @@ export function SitScreen({ nav }: { nav: Nav }) {
   };
 
   const stop = async () => {
-    if (!confirm('End the timer early? An unfinished timer does not count as today’s sit.')) return;
+    const ok = await ask({
+      title: 'End the timer early?',
+      text: 'An unfinished timer doesn’t count as today’s sit.',
+      action: 'End it',
+      danger: true,
+      cancel: 'Keep sitting',
+    });
+    if (!ok) return;
     await Guard.stopTimer();
     setTimeout(() => void refresh(), 300);
   };

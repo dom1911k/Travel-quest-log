@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { ChevronRight, Images, Plus } from 'lucide-react';
 import type { Nav } from '../App';
-import { Screen } from '../components/ui';
+import { Screen, Skeleton } from '../components/ui';
 import { QuestCard } from '../components/QuestCard';
 import { QuickAddSheet } from '../components/QuickAddSheet';
 import { CATEGORIES, cityName, tripCities, type Category, type Quest } from '../lib/trip';
@@ -85,6 +85,7 @@ export function QuestsScreen({ nav }: { nav: Nav }) {
         ))}
       </div>
 
+      {!quests && <Skeleton blocks={['h-20', 'h-20', 'h-20', 'h-20']} />}
       {quests && shown.length === 0 && (
         <div className="px-3 py-8 text-center">
           <p className="font-display text-[19px] text-ink">

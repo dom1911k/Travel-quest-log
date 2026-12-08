@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { CalendarCheck, Check, MapPin, MoonStar, RotateCcw, SkipForward, Trash2 } from 'lucide-react';
 import type { Nav } from '../App';
-import { Button, Card, Screen } from '../components/ui';
+import { Button, Card, Screen, Skeleton } from '../components/ui';
 import { questChips, WithPicker } from '../components/QuestCard';
 import { DoneSheet } from '../components/DoneSheet';
 import { PhotoStrip } from '../components/PhotoStrip';
@@ -12,13 +12,14 @@ import { mapsHref } from '../lib/maps';
 import { CATEGORIES, cityName } from '../lib/trip';
 import { dateTime } from '../lib/format';
 import { useQuest } from '../lib/useToday';
+import { ask } from '../components/Confirm';
 
 export function QuestScreen({ nav, id }: { nav: Nav; id: string }) {
   const q = useQuest(id);
   const [doneOpen, setDoneOpen] = useState(false);
   const album = useAlbum();
 
-  if (!q) return <Screen title="" onBack={nav.back}>{null}</Screen>;
+  if (!q) return <Screen title="" onBack={nav.back}><Skeleton blocks={['h-24', 'h-40']} /></Screen>;
   const category = CATEGORIES.find((c) => c.id === q.category)?.label ?? q.category;
 
   return (
@@ -96,7 +97,9 @@ export function QuestScreen({ nav, id }: { nav: Nav; id: string }) {
             <Button
               kind="quiet"
               onClick={() => {
-                if (confirm(`Delete “${q.title}”?`)) void deleteQuest(q.id).then(nav.back);
+                void ask({ title: 'Delete this quest?', text: `“${q.title}” and its photos in the app go. Gallery copies stay.`, action: 'Delete', danger: true }).then(
+                  (ok) => ok && void deleteQuest(q.id).then(nav.back),
+                );
               }}
             >
               <Trash2 size={18} />

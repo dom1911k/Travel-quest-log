@@ -1,17 +1,30 @@
 import { useEffect, useState } from 'react';
 
-type Listener = (t: { text: string; ms: number; id: number }) => void;
+interface T {
+  text: string;
+  ms: number;
+  id: number;
+  undo?: () => void | Promise<void>;
+}
+type Listener = (t: T | null) => void;
 const listeners = new Set<Listener>();
 let next = 1;
 
-/** A quiet line at the bottom of the screen that fades out. */
-export function toast(text: string, ms = 2000) {
-  const t = { text, ms, id: next++ };
+/** How long a toast with Undo stays. */
+export const UNDO_TOAST_MS = 5000;
+
+/**
+ * A quiet line at the bottom of the screen that fades out. With `undo`, it carries an Undo
+ * button for five seconds instead of asking "are you sure?" first.
+ */
+export function toast(text: string, o: number | { ms?: number; undo?: () => void | Promise<void> } = 2000) {
+  const opts = typeof o === 'number' ? { ms: o } : o;
+  const t: T = { text, ms: opts.ms ?? (opts.undo ? UNDO_TOAST_MS : 2000), id: next++, undo: opts.undo };
   listeners.forEach((l) => l(t));
 }
 
 export function Toasts() {
-  const [t, setT] = useState<{ text: string; ms: number; id: number } | null>(null);
+  const [t, setT] = useState<T | null>(null);
   const [fading, setFading] = useState(false);
   useEffect(() => {
     const l: Listener = (x) => {
@@ -36,10 +49,24 @@ export function Toasts() {
   return (
     <div
       role="status"
-      className={`pointer-events-none fixed inset-x-0 z-50 mx-auto w-fit max-w-[90%] rounded-full bg-ink/85 px-4 py-2 text-center text-[14px] text-paper transition-opacity duration-400 ${fading ? 'opacity-0' : 'opacity-100'}`}
+      className={`fixed inset-x-0 z-50 mx-auto flex w-fit max-w-[92%] items-center gap-1 rounded-full bg-ink/90 py-1 text-center text-[14px] text-paper shadow-sm transition-opacity duration-400 ${
+        t.undo ? 'pl-4 pr-1' : 'pointer-events-none px-4 py-2'
+      } ${fading ? 'opacity-0' : 'opacity-100'}`}
       style={{ bottom: 'calc(5rem + env(safe-area-inset-bottom))' }}
     >
-      {t.text}
+      <span className={t.undo ? 'py-1' : ''}>{t.text}</span>
+      {t.undo && (
+        <button
+          onClick={() => {
+            const u = t.undo!;
+            setT(null);
+            void u();
+          }}
+          className="min-h-11 rounded-full px-3 text-[14px] font-bold text-indigo-soft active:bg-paper/15"
+        >
+          Undo
+        </button>
+      )}
     </div>
   );
 }

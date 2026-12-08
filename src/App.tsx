@@ -28,6 +28,7 @@ import { GiveMeADayScreen } from './screens/GiveMeADayScreen';
 import { CityScreen } from './screens/CityScreen';
 import { closeTopSheet } from './components/Sheet';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { ConfirmHost } from './components/Confirm';
 import { runStartup } from './lib/startup';
 
 export type Tab = 'today' | 'quests' | 'album' | 'omiyage';
@@ -211,6 +212,7 @@ export function App() {
         </ErrorBoundary>
       </main>
       <Toasts />
+      <ConfirmHost />
       <ErrorBoundary key={`viewer/${fresh}`} screen="viewer" onHome={() => setFresh((n) => n + 1)}>
         <PhotoViewerHost />
       </ErrorBoundary>
@@ -222,12 +224,12 @@ export function App() {
               <button
                 key={id}
                 onClick={() => nav.tab(id)}
-                className={`flex min-h-16 flex-1 flex-col items-center justify-center gap-1 text-[12px] font-semibold ${
+                className={`flex min-h-16 min-w-0 flex-1 flex-col items-center justify-center gap-1 text-[12px] font-semibold ${
                   active ? 'text-indigo' : 'text-ink-faint'
                 }`}
               >
                 <Icon size={22} strokeWidth={active ? 2.2 : 1.8} />
-                {label}
+                <span className="max-w-full truncate px-0.5">{label}</span>
               </button>
             );
           })}

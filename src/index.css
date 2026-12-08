@@ -85,3 +85,32 @@ h3 {
 .pb-safe {
   padding-bottom: env(safe-area-inset-bottom);
 }
+
+/* Loading blocks: invisible for the first 150 ms, then a slow breath. */
+.skeleton {
+  animation:
+    skeleton-in 200ms ease-out 150ms both,
+    skeleton-breathe 1.6s ease-in-out 350ms infinite;
+}
+@keyframes skeleton-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes skeleton-breathe {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.55;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .skeleton {
+    animation: skeleton-in 200ms ease-out 150ms both;
+  }
+}

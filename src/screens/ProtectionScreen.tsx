@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { LockKeyhole, LockKeyholeOpen } from 'lucide-react';
 import type { Nav } from '../App';
 import { PendingList } from '../components/PendingList';
-import { Button, Card, Screen } from '../components/ui';
+import { Button, Card, Screen, Skeleton } from '../components/ui';
 import { Guard } from '../lib/guard';
 import { waitLeft } from '../lib/pending';
 import { useRules } from '../lib/useRules';
@@ -10,7 +10,7 @@ import { useRules } from '../lib/useRules';
 export function ProtectionScreen({ nav }: { nav: Nav }) {
   const { r, setR } = useRules();
   const [confirm, setConfirm] = useState(false);
-  if (!r) return <Screen title="Escape protection" onBack={nav.back}>{null}</Screen>;
+  if (!r) return <Screen title="Escape protection" onBack={nav.back}><Skeleton /></Screen>;
   const release = r.pending.find((p) => p.kind === 'RELEASE');
 
   return (

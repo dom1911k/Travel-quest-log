@@ -3,11 +3,12 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { Check, Plus, Trash2 } from 'lucide-react';
 import type { Nav } from '../App';
 import { Sheet } from '../components/Sheet';
-import { Button, Card, Screen } from '../components/ui';
+import { Button, Card, Screen, Skeleton } from '../components/ui';
 import { db, deleteOmiyage, saveOmiyage, toggleBought } from '../lib/db';
 import { OMIYAGE_KINDS, omiyageTotals, yen, type Omiyage, type OmiyageKind } from '../lib/journal';
 import { cityName, tripCities } from '../lib/trip';
 import { useToday, useTrip } from '../lib/useToday';
+import { ask } from '../components/Confirm';
 
 const field = 'min-h-12 w-full rounded-xl border border-line bg-white px-3 text-[16px] outline-none placeholder:text-ink-faint focus:border-indigo/50';
 
@@ -15,7 +16,7 @@ export function OmiyageScreen({ nav }: { nav: Nav }) {
   const list = useLiveQuery(() => db.omiyage.toArray(), []);
   const quests = useLiveQuery(() => db.quests.toArray(), []);
   const [editing, setEditing] = useState<Omiyage | 'new' | null>(null);
-  if (!list) return <Screen title="Omiyage">{null}</Screen>;
+  if (!list) return <Screen title="Omiyage"><Skeleton /></Screen>;
   const t = omiyageTotals(list);
   const byPerson = (a: Omiyage, b: Omiyage) => a.person.localeCompare(b.person) || a.addedAt - b.addedAt;
   const open = list.filter((o) => !o.bought).sort(byPerson);
@@ -165,7 +166,9 @@ function OmiyageSheet({ o, onClose }: { o?: Omiyage; onClose: () => void; nav: N
           <Button
             kind="quiet"
             onClick={() => {
-              if (confirm(`Delete omiyage for ${o.person}?`)) void deleteOmiyage(o.id).then(onClose);
+              void ask({ title: `Delete omiyage for ${o.person}?`, action: 'Delete', danger: true }).then(
+                (ok) => ok && void deleteOmiyage(o.id).then(onClose),
+              );
             }}
           >
             <Trash2 size={18} />

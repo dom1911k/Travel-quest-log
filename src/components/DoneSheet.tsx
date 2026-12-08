@@ -4,7 +4,7 @@ import { Button } from './ui';
 import { PhotoStrip } from './PhotoStrip';
 import { CollectionChips } from './CollectionChips';
 import { toast } from './Toast';
-import { markDone } from '../lib/db';
+import { markDone, markDoneUndoable } from '../lib/db';
 import { takePhoto } from '../lib/photos';
 import { lightTap } from '../lib/haptics';
 import type { Quest } from '../lib/trip';
@@ -27,11 +27,12 @@ export function DoneSheet({ quest, onClose }: { quest: Quest; onClose: () => voi
 
   const save = async () => {
     const first = quest.status !== 'done';
-    await markDone(quest.id, note, photos, photos.length ? (collection ?? null) : null);
+    const col = photos.length ? (collection ?? null) : null;
     if (first) {
+      const undo = await markDoneUndoable(quest.id, note, photos, col);
       lightTap();
-      toast('Added to the Album');
-    }
+      toast(photos.length ? 'Done. Added to the Album' : 'Done', { undo });
+    } else await markDone(quest.id, note, photos, col);
     onClose();
   };
 

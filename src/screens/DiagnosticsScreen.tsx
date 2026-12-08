@@ -8,6 +8,7 @@ import { Guard, isNative, type Diagnostics } from '../lib/guard';
 import { clock, dateTime, minutes, shortClass } from '../lib/format';
 import { buildReport, usageName } from '../lib/report';
 import { useGuardStatus } from '../lib/useGuardStatus';
+import { ask } from '../components/Confirm';
 
 type Range = 'day' | '24h' | '48h';
 
@@ -49,7 +50,13 @@ export function DiagnosticsScreen({ nav }: { nav: Nav }) {
   };
 
   const clear = async () => {
-    if (!confirm('Delete the logged media, notification and window events? Usage events stay (Android keeps those).')) return;
+    const ok = await ask({
+      title: 'Clear the logs?',
+      text: 'Deletes the logged media, notification, window and app-error events. Usage events stay (Android keeps those).',
+      action: 'Clear logs',
+      danger: true,
+    });
+    if (!ok) return;
     await Guard.clearDiagnostics();
     void load();
   };

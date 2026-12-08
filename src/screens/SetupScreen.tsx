@@ -4,13 +4,13 @@ import { Button, Card, Screen } from '../components/ui';
 import { Guard, isNative, type GuardStatus, type Profile } from '../lib/guard';
 import { permissions, useGuardStatus } from '../lib/useGuardStatus';
 import { useRules } from '../lib/useRules';
-import { STRICT_QUESTION } from './GuardSettingsScreen';
+import { askStrict } from './GuardSettingsScreen';
 
 export function SetupScreen({ nav }: { nav: Nav }) {
   const { status } = useGuardStatus();
   const { r, setR } = useRules();
-  const choose = (profile: Profile) => {
-    if (profile === 'strict' && r?.protected && !confirm(STRICT_QUESTION)) return;
+  const choose = async (profile: Profile) => {
+    if (profile === 'strict' && r?.protected && !(await askStrict())) return;
     void Guard.setRules({ profile }).then(setR);
   };
   return (
@@ -28,10 +28,10 @@ export function SetupScreen({ nav }: { nav: Nav }) {
             emergency pass. Switching back to the phone profile later takes 24 hours.
           </p>
           <div className="mt-3 flex gap-2">
-            <Button className="flex-1" onClick={() => choose('phone')}>
+            <Button className="flex-1" onClick={() => void choose('phone')}>
               <Smartphone size={18} /> My phone
             </Button>
-            <Button kind="outline" className="flex-1" onClick={() => choose('strict')}>
+            <Button kind="outline" className="flex-1" onClick={() => void choose('strict')}>
               <Gamepad2 size={18} /> Strict device
             </Button>
           </div>

@@ -20,7 +20,8 @@ Quest data and the itinerary live in [`seed-quests.json`](seed-quests.json).
 | Round 2 · B | Documenting the trip: gallery copies, moments, photo of the day, Album, collections, trip book | ✅ |
 | Round 2 · C | Polish: scroll position, remembered answers, tabs, haptics, evening palette | ✅ |
 | Round 3 · A | Stability: rescued camera shots, thumbnails, error screens, daily backup, smaller fixes | ✅ |
-| Round 3 · B | Photo quests that fit naturally: on the way, keep an eye out, quick done, collections from anywhere | ✅ this build |
+| Round 3 · B | Photo quests that fit naturally: on the way, keep an eye out, quick done, collections from anywhere | ✅ |
+| Round 3 · C | Polish: in-app confirmations, Undo, Today by time of day, album landing and sticky chapters, viewer gestures, skeletons, big fonts | ✅ this build |
 
 ---
 
@@ -246,6 +247,27 @@ Never uninstall to update: that deletes the data.
 - **Collections from anywhere:** the save sheet after a photo (a moment, or marking a quest done)
   offers the collections as small chips, for example "Where I sat" or "Start and end of every
   hike". One tap, optional.
+
+## Round 3, part C: polish
+
+- **Confirmations** are the app's own sheet now, not the browser's box. Cancel is the filled
+  button; the action that deletes or ends something is the quiet one, in muted red.
+- **Undo** for 5 seconds on the toast after marking a quest done, deleting a moment (edit it from
+  the Album, then the bin) or removing a photo. Undo brings back its photos and star too.
+- **Capture button:** until you first hold it, a line under it says "Tap for camera · hold for
+  gallery". After the first hold it never shows again.
+- **Today follows the day.** Morning (04:00–11:00): the sit first, then today's one thing.
+  Daytime: the one thing first. From 18:00: one **This evening** card at the top with the journal
+  page, tomorrow's one thing and starring today's photo. The evening reminder lands there.
+- **Album:** opens on the chapter you're in, and the chapter's name stays at the top once its card
+  has scrolled away. Days with nothing saved fold into one line ("16–17 Dec · work days"), and a
+  stay that passed with nothing saved is one line too.
+- **Viewer:** double-tap zooms in where you tapped (again to zoom out), swipe down to close, and
+  "3 / 7" sits in the corner.
+- **Loading:** quiet paper-coloured blocks while the data loads, instead of a blank screen. They
+  only appear if loading takes longer than a moment.
+- **Big fonts:** quest titles and reasons wrap in full (no "…"), checked at about twice the normal
+  text size. Every button is at least 44 px.
 
 ## Testing on the Pixel
 

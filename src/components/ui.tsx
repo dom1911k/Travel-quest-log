@@ -73,3 +73,17 @@ export function RowButton({ children, onClick }: { children: ReactNode; onClick:
     </button>
   );
 }
+
+/**
+ * While the database loads: quiet blocks in the paper colours instead of a blank page or a
+ * spinner. They fade in after a moment, so a quick load shows nothing at all.
+ */
+export function Skeleton({ blocks = ['h-28', 'h-20', 'h-36'] }: { blocks?: string[] }) {
+  return (
+    <div className="space-y-4" aria-hidden>
+      {blocks.map((h, i) => (
+        <div key={i} className={`skeleton rounded-2xl border border-line bg-paper ${h}`} />
+      ))}
+    </div>
+  );
+}

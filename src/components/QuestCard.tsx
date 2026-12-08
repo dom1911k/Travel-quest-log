@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Bath, Camera, Check, Compass, Landmark, MapPin, Mountain, ShoppingBag, UtensilsCrossed, type LucideIcon } from 'lucide-react';
 import { cityName, WITH_LABEL, type Category, type Quest, type With } from '../lib/trip';
-import { markDone } from '../lib/db';
+import { markDoneUndoable } from '../lib/db';
 import { takePhoto } from '../lib/photos';
 import { lightTap } from '../lib/haptics';
 import { toast } from './Toast';
@@ -45,9 +45,9 @@ export function QuestCard({ q, why = false, showCity = false, onClick }: { q: Qu
         {done ? <Check size={18} strokeWidth={2.6} /> : <Icon size={18} />}
       </span>
       <span className="min-w-0 flex-1">
-        <span className="block font-display text-[17px] leading-snug">{q.title}</span>
-        {q.titleJa && <span className="block text-[13px] text-ink-faint">{q.titleJa}</span>}
-        {why && q.why && <span className="mt-1 line-clamp-3 block text-[14px] leading-snug text-ink-soft">{q.why}</span>}
+        <span className="block font-display text-[17px] leading-snug wrap-anywhere">{q.title}</span>
+        {q.titleJa && <span className="block text-[13px] text-ink-faint wrap-anywhere">{q.titleJa}</span>}
+        {why && q.why && <span className="mt-1 block text-[14px] leading-snug text-ink-soft">{q.why}</span>}
         <span className="mt-1.5 flex flex-wrap gap-1.5">
           {questChips(q, showCity).map((c) => (
             <span key={c} className="rounded-full bg-washi px-2 py-0.5 text-[12px] text-ink-soft">
@@ -78,9 +78,9 @@ function QuickShot({ q }: { q: Quest }) {
     try {
       const s = await takePhoto();
       if (!s) return;
-      await markDone(q.id, undefined, [s.path]);
+      const undo = await markDoneUndoable(q.id, undefined, [s.path]);
       lightTap();
-      toast('Done. It’s in the Album');
+      toast('Done. It’s in the Album', { undo });
     } finally {
       setBusy(false);
     }

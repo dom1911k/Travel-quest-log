@@ -123,6 +123,20 @@ export async function markDone(id: string, note?: string, photos: string[] = [],
   if (old?.photos) await removedPhotos(old.photos.filter((p) => !photos.includes(p)));
 }
 
+/**
+ * Marks a quest done and returns the undo: the quest as it was, and the photos that came with
+ * it go again (their files after the undo window; gallery copies stay).
+ */
+export async function markDoneUndoable(id: string, note?: string, photos: string[] = [], collectionId?: string | null): Promise<() => Promise<void>> {
+  const old = await db.quests.get(id);
+  await markDone(id, note, photos, collectionId);
+  return async () => {
+    if (!old) return;
+    await db.quests.put(old);
+    await removedPhotos(photos.filter((p) => !(old.photos ?? []).includes(p)));
+  };
+}
+
 export async function setQuestPhotos(id: string, photos: string[]) {
   const old = await db.quests.get(id);
   await db.quests.update(id, { photos: photos.length ? photos : undefined });
@@ -149,10 +163,14 @@ export async function saveMoment(m: Omit<Moment, 'id'> & { id?: string }): Promi
   return id;
 }
 
-export async function deleteMoment(id: string) {
+/** Deletes a moment; returns its undo (for the toast). */
+export async function deleteMoment(id: string): Promise<() => Promise<void>> {
   const old = await db.moments.get(id);
   await db.moments.delete(id);
   if (old) await removedPhotos(old.photos);
+  return async () => {
+    if (old) await db.moments.put(old);
+  };
 }
 
 // ---- Photo files ----
@@ -166,10 +184,13 @@ export const UNDO_MS = 6000;
  */
 async function removedPhotos(paths: string[], delay = UNDO_MS) {
   if (!paths.length) return;
-  await unstarGone(paths);
+  // After the undo window: what nothing shows any more loses its star and its files. (The
+  // Album already ignores a star on a photo that's gone, so the short wait doesn't show.)
   const run = async () => {
     const [quests, moments, days] = await Promise.all([db.quests.toArray(), db.moments.toArray(), db.days.toArray()]);
-    await deletePhotoFiles(unreferenced(paths, { quests, moments, days }));
+    const gone = unreferenced(paths, { quests, moments, days });
+    await unstarGone(gone);
+    await deletePhotoFiles(gone);
   };
   if (delay) setTimeout(() => void run().catch(() => undefined), delay);
   else await run();

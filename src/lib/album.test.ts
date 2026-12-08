@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import seed from '../../seed-quests.json';
-import { addPhotos, applyStar, chapterKey, chapters, makeCover, migrateQuest, wall, albumPhotos, firstPhotos, type DayLike, type Moment } from './album';
+import { addPhotos, applyStar, chapterKey, chapters, makeCover, migrateQuest, wall, albumPhotos, firstPhotos, quietRuns, quietStays, type DayLike, type Moment } from './album';
 import { tripFromSeed, type Quest, type Seed } from './trip';
 
 const trip = tripFromSeed(seed as Seed);
@@ -102,5 +102,27 @@ describe('the wall in pages', () => {
     ]);
     expect(firstPhotos(g, 60)).toEqual(g);
     expect(firstPhotos(g, 0)).toEqual([]);
+  });
+});
+
+describe('quiet days in the story', () => {
+  it('collapses past days with nothing saved into runs, split at work days', () => {
+    const filled = new Set(['2026-12-14', '2026-12-15']);
+    // Kagoshima, Dec 14–17; today is Dec 19, so every day of it is past.
+    expect(quietRuns('2026-12-14', '2026-12-17', '2026-12-19', filled, trip.workdays)).toEqual([{ from: '2026-12-16', to: '2026-12-17', work: true }]);
+    expect(quietRuns('2026-12-10', '2026-12-13', '2026-12-19', new Set(['2026-12-11']), trip.workdays)).toEqual([
+      { from: '2026-12-10', to: '2026-12-10', work: false },
+      { from: '2026-12-12', to: '2026-12-13', work: false },
+    ]);
+  });
+
+  it('leaves today and the days ahead alone', () => {
+    expect(quietRuns('2026-12-14', '2026-12-17', '2026-12-16', new Set(), trip.workdays)).toEqual([{ from: '2026-12-14', to: '2026-12-15', work: false }]);
+    expect(quietRuns('2026-12-14', '2026-12-17', '2026-12-14', new Set(), trip.workdays)).toEqual([]);
+  });
+
+  it('a stay that has begun with nothing in it is one line; stays ahead and shown ones are left out', () => {
+    const q = quietStays(trip, '2026-12-19', [{ key: 'stay-2' }]);
+    expect(q.map((s) => `${s.key}:${s.from}–${s.to}:${s.work}`)).toEqual(['stay-0:2026-12-10–2026-12-13:false', 'stay-1:2026-12-14–2026-12-17:false']);
   });
 });

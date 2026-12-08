@@ -19,7 +19,7 @@ function ReminderRow() {
   useEffect(() => {
     void Guard.getReminder().then(setR);
   }, []);
-  if (!r) return null;
+  if (!r) return <div className="skeleton h-[74px] rounded-2xl border border-line bg-paper" />;
   const save = (o: { on?: boolean; minute?: number }) => {
     setR({ ...r, ...o });
     void Guard.setReminder(o).then(setR);

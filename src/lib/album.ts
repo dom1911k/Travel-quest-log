@@ -246,3 +246,59 @@ export function firstPhotos<G extends { photos: unknown[] }>(groups: G[], n: num
   }
   return out;
 }
+
+// ---- Quiet days ----
+
+/** A stretch of past days with nothing saved: either all work days or all other days. */
+export interface QuietRun {
+  from: string;
+  to: string;
+  work: boolean;
+}
+
+/**
+ * The past days in [from, to] (before today) with nothing saved, oldest first, split where work
+ * days start or end. The story shows each run as one line instead of a gap.
+ */
+export function quietRuns(from: string, to: string, today: string, filled: Set<string>, workdays: string[] = []): QuietRun[] {
+  const work = new Set(workdays);
+  const out: QuietRun[] = [];
+  for (let d = from; d <= to && d < today; d = addDays(d, 1)) {
+    if (filled.has(d)) continue;
+    const w = work.has(d);
+    const last = out[out.length - 1];
+    if (last && last.work === w && addDays(last.to, 1) === d) last.to = d;
+    else out.push({ from: d, to: d, work: w });
+  }
+  return out;
+}
+
+/** A stay that has begun and has nothing in it yet (and isn't today's): one line in the story. */
+export interface QuietStay {
+  key: string;
+  city: string;
+  from: string;
+  to: string;
+  /** Every one of its days so far was a work day. */
+  work: boolean;
+}
+
+export function quietStays(trip: Trip, today: string, shown: { key: string }[]): QuietStay[] {
+  const keys = new Set(shown.map((c) => c.key));
+  const stays = trip.itinerary;
+  const work = new Set(trip.workdays);
+  const out: QuietStay[] = [];
+  stays.forEach((s, i) => {
+    const key = `stay-${i}`;
+    if (keys.has(key) || s.from >= today) return;
+    const end = i < stays.length - 1 ? addDays(stays[i + 1].from, -1) : s.to;
+    const to = end < today ? end : addDays(today, -1);
+    let all = true;
+    for (let d = s.from; d <= to; d = addDays(d, 1)) all &&= work.has(d);
+    out.push({ key, city: s.city, from: s.from, to, work: all });
+  });
+  return out;
+}
+
+/** Where a chapter sits in the story: before the trip, the stays in order, after. */
+export const chapterOrder = (key: string) => (key === 'before' ? -1 : key === 'after' ? 1e6 : Number(key.slice(5)));

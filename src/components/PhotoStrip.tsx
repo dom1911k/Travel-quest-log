@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { Camera, ImagePlus } from 'lucide-react';
 import { PhotoThumb } from './Photo';
 import { Sheet } from './Sheet';
+import { toast } from './Toast';
 import { MAX_PHOTOS, makeCover } from '../lib/album';
 import { pickPhotos, takePhoto } from '../lib/photos';
 
@@ -124,8 +125,10 @@ export function PhotoStrip({
           )}
           <button
             onClick={() => {
+              const before = photos;
               onChange(photos.filter((p) => p !== menu));
               setMenu(null);
+              toast('Photo removed', { undo: () => onChange(before) });
             }}
             className="flex min-h-12 w-full items-center rounded-xl px-2 text-left text-[16px] font-semibold text-ink-soft active:bg-line/40"
           >

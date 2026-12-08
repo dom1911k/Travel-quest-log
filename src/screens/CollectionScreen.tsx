@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Camera, ChevronRight, ImagePlus } from 'lucide-react';
 import type { Nav } from '../App';
-import { Screen } from '../components/ui';
+import { Screen, Skeleton } from '../components/ui';
 import { PhotoThumb } from '../components/Photo';
 import { openViewerAt } from '../components/PhotoViewer';
 import { MomentSheet } from '../components/Moment';
@@ -87,7 +87,7 @@ export function CollectionsScreen({ nav }: { nav: Nav }) {
 export function CollectionScreen({ nav, id }: { nav: Nav; id: string }) {
   const album = useAlbum();
   const c = album?.collections.find((x) => x.id === id);
-  if (!album || !c) return <Screen title="" onBack={nav.back}>{null}</Screen>;
+  if (!album || !c) return <Screen title="" onBack={nav.back}><Skeleton /></Screen>;
   const photos = photosOf(album, c.id);
   return (
     <Screen title={c.title} subtitle={c.titleJa} onBack={nav.back}>

@@ -8,6 +8,7 @@ import { Guard, isNative, type BackupInfo } from '../lib/guard';
 import { autoBackup, whenText } from '../lib/autoBackup';
 import { bookFonts, bookHtml } from '../lib/tripbook';
 import { useAlbum } from '../lib/useAlbum';
+import { ask } from '../components/Confirm';
 
 export function DataScreen({ nav }: { nav: Nav }) {
   const [busy, setBusy] = useState<string | null>(null);
@@ -94,11 +95,17 @@ export function DataScreen({ nav }: { nav: Nav }) {
   const restore = async (text: string, photos: number) => {
     const b = parseBackup(text);
     const when = new Date(b.exportedAt).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' });
-    const ok = confirm(
-      `Restore the export from ${when}?\n\n` +
-        `${b.web.quests.length} quests, ${b.web.days.length} days and ${b.web.omiyage.length} omiyage replace what's here now. ` +
-        'Guard settings are merged; anything that loosens the guard waits 24 hours as usual.',
-    );
+    const ok = await ask({
+      title: `Restore the backup from ${when}?`,
+      text: (
+        <>
+          {b.web.quests.length} quests, {b.web.days.length} days, {b.web.moments?.length ?? 0} moments and {b.web.omiyage.length} omiyage
+          replace what's here now. Guard settings are merged; anything that loosens the guard waits 24 hours as usual.
+        </>
+      ),
+      action: 'Restore',
+      danger: true,
+    });
     if (!ok) return;
     setBusy('Restoring…');
     await importWeb(b.web);
