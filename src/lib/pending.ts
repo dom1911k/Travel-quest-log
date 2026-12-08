@@ -35,3 +35,9 @@ export function describePending(p: PendingChange, label: (pkg: string) => string
       return 'Release the guard';
   }
 }
+
+/** Minutes into the guard day (04:00 = 0), so 00:30 counts as later than 22:00. */
+export const guardMinute = (min: number) => (((min - 4 * 60) % 1440) + 1440) % 1440;
+
+/** The latest start has to come after the evening start. */
+export const windowValid = (startMin: number, latestMin: number) => guardMinute(latestMin) > guardMinute(startMin);

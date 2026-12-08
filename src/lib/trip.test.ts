@@ -222,23 +222,24 @@ describe('solo or with Risa', () => {
   });
 });
 
-describe('seed v2', () => {
-  it('merges over v1 data without touching statuses, notes, photos or your own "with"', () => {
-    const v1: Quest[] = [
+describe('seed v3', () => {
+  it('merges over earlier data without touching statuses, notes, photos or your own "with"', () => {
+    const v2: Quest[] = [
       q({ id: 'kag-kurobuta', title: 'Kurobuta', status: 'done', doneAt: 5, note: 'so good', photo: 'photos/a.jpg' }),
       q({ id: 'kag-shochu', title: 'Shochu', status: 'skipped' }),
       q({ id: 'kag-ramen', title: 'Ramen', with: 'risa', withSetByUser: true }),
+      q({ id: 'tok-photo-signs', title: 'Signs', category: 'photo', status: 'done', doneAt: 7, photos: ['photos/s1.jpg', 'photos/s2.jpg'], note: 'Koenji' }),
       q({ id: 'my-1', title: 'Mine', source: 'user' }),
     ];
-    const r = mergeQuests(v1, (seed as Seed).quests!, 9);
+    const r = mergeQuests(v2, (seed as Seed).quests!, 9);
     const by = (id: string) => r.quests.find((x) => x.id === id)!;
     expect(by('kag-kurobuta')).toMatchObject({ status: 'done', doneAt: 5, note: 'so good', photo: 'photos/a.jpg', with: 'risa' });
     expect(by('kag-shochu')).toMatchObject({ status: 'skipped', with: 'solo' });
     expect(by('kag-ramen').with).toBe('risa'); // the seed says either, you said risa
+    expect(by('tok-photo-signs')).toMatchObject({ status: 'done', doneAt: 7, photos: ['photos/s1.jpg', 'photos/s2.jpg'], note: 'Koenji' });
     expect(by('my-1').title).toBe('Mine');
-    expect(by('tok-photo-signs')).toMatchObject({ category: 'photo', status: 'open', with: 'solo' });
-    expect(r.quests.length).toBe(65 + 1);
-    expect((seed as Seed).collections?.map((c) => c.id)).toContain('col-baths');
+    expect(by('kar-photo-tracks')).toMatchObject({ category: 'photo', status: 'open', with: 'either' });
+    expect(r.quests.length).toBe(89 + 1);
+    expect((seed as Seed).collections?.map((c) => c.id)).toEqual(expect.arrayContaining(['col-baths', 'col-sitspots', 'col-trails']));
   });
 });
-

@@ -25,12 +25,25 @@ const DAY = new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', 
 const SHORT = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' });
 const d = (day: string) => new Date(`${day}T12:00`);
 
-/** Where a photo lives inside the book's folder (a data URL in the browser stays as it is). */
-export const bookSrc = (path: string) => (path.startsWith('data:') ? path : `images/${path.split('/').pop()}`);
+/**
+ * Where a photo lives inside the book's folder: large ones (cover, a day's big photo) at 1200 px
+ * in images/, grid ones at thumbnail size in images/small/. A data URL (browser) stays as it is.
+ */
+export const bookSrc = (path: string, small = false) =>
+  path.startsWith('data:') ? path : `images/${small ? 'small/' : ''}${path.split('/').pop()}`;
+
+/** Per day in the book: one big photo and at most this many small ones. */
+export const BOOK_GRID = 8;
+
+/** A day's photos in the book: the big one, up to 8 small ones, and how many stay in the app. */
+export function dayPhotos(day: AlbumDay): { hero?: string; grid: string[]; more: number } {
+  const hero = day.star ?? day.photos[0]?.path;
+  const others = day.photos.map((p) => p.path).filter((p) => p !== hero);
+  return { hero, grid: others.slice(0, BOOK_GRID), more: Math.max(0, others.length - BOOK_GRID) };
+}
 
 function dayHtml(day: AlbumDay, quests: Quest[], collections: Collection[]): string {
-  const hero = day.star ?? day.photos[0]?.path;
-  const rest = day.photos.filter((p) => p.path !== hero).slice(0, 12);
+  const { hero, grid: rest, more } = dayPhotos(day);
   const lines = day.entries
     .map((e) => {
       if (e.kind === 'moment') {
@@ -50,7 +63,8 @@ function dayHtml(day: AlbumDay, quests: Quest[], collections: Collection[]): str
   return `<section class="day">
 <h3>${esc(DAY.format(d(day.day)))}</h3>
 ${hero ? `<img class="hero" src="${bookSrc(hero)}" alt="">` : ''}
-${rest.length ? `<div class="grid">${rest.map((p) => `<img src="${bookSrc(p.path)}" alt="">`).join('')}</div>` : ''}
+${rest.length ? `<div class="grid">${rest.map((p) => `<img src="${bookSrc(p, true)}" alt="">`).join('')}</div>` : ''}
+${more ? `<p class="more">+${more} more in the app</p>` : ''}
 ${lines ? `<div class="lines">${lines}</div>` : ''}
 </section>`;
 }
@@ -63,7 +77,7 @@ function range(from: string, to: string) {
  * The trip book: a cover, one chapter per stay with its days (one large photo, a small grid,
  * the lines and notes), and the collections at the end. Quiet photo-book layout, A4 when printed.
  */
-export function bookHtml(data: BookData, fonts: Fonts): { html: string; images: string[]; title: string } {
+export function bookHtml(data: BookData, fonts: Fonts): { html: string; large: string[]; small: string[]; title: string } {
   const stays = data.chapters.filter((c) => c.key.startsWith('stay-') && c.days.length);
   const inTrip = data.photos.filter((p) => stays.some((c) => p.day >= c.from && p.day <= c.to));
   const tokyoStar = stays
@@ -91,16 +105,23 @@ ${c.days.map((x) => dayHtml(x, data.quests, data.collections)).join('\n')}
       return `<section class="collection">
 <h3 class="ctitle">${esc(c.title)}${c.titleJa ? ` <span class="ja">${esc(c.titleJa)}</span>` : ''}</h3>
 <p class="why">${esc(c.why)}</p>
-<div class="grid labelled">${ps.map((p) => `<figure><img src="${bookSrc(p.path)}" alt=""><figcaption>${esc(p.city ? cityName(p.city) : '')}</figcaption></figure>`).join('')}</div>
+<div class="grid labelled">${ps.map((p) => `<figure><img src="${bookSrc(p.path, true)}" alt=""><figcaption>${esc(p.city ? cityName(p.city) : '')}</figcaption></figure>`).join('')}</div>
 </section>`;
     })
     .filter(Boolean)
     .join('\n');
 
-  const used = new Set<string>();
-  if (cover) used.add(cover);
-  for (const c of stays) for (const x of c.days) x.photos.forEach((p) => used.add(p.path));
-  for (const p of data.photos) if (p.collectionId) used.add(p.path);
+  const large = new Set<string>();
+  const small = new Set<string>();
+  if (cover) large.add(cover);
+  for (const c of stays)
+    for (const x of c.days) {
+      const { hero, grid } = dayPhotos(x);
+      if (hero) large.add(hero);
+      grid.forEach((p) => small.add(p));
+    }
+  for (const p of data.photos) if (p.collectionId) small.add(p.path);
+  const files = (s: Set<string>) => [...s].filter((p) => !p.startsWith('data:'));
 
   const html = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
@@ -128,6 +149,7 @@ h1,h2,.ctitle{font-family:Fraunces,Georgia,serif;font-weight:500;letter-spacing:
 .hero{display:block;width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:1.2mm}
 .grid{display:grid;grid-template-columns:repeat(4,1fr);gap:2mm;margin-top:2mm}
 .grid img{display:block;width:100%;aspect-ratio:1;object-fit:cover;border-radius:.8mm}
+.more{margin:1.5mm 0 0;font-size:8.5pt;color:#8a8376}
 .lines{margin-top:3mm}
 .lines p{margin:0 0 1.5mm}
 .cap{font-family:Fraunces,Georgia,serif;font-style:italic;font-size:12pt}
@@ -147,7 +169,7 @@ figcaption{font-size:8pt;color:#8a8376;margin-top:.8mm}
 ${chapters}
 ${cols ? `<section class="collections"><h2>Collections</h2>${cols}</section>` : ''}
 </body></html>`;
-  return { html, images: [...used].filter((p) => !p.startsWith('data:')), title: `${title} · trip book` };
+  return { html, large: files(large), small: files(small), title: `${title} · trip book` };
 }
 
 async function dataUri(url: string): Promise<string> {

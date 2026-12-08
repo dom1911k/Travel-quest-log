@@ -1,18 +1,34 @@
 import { useEffect, useState } from 'react';
 import { Camera, ImagePlus } from 'lucide-react';
-import { photoSrc, pickPhotos, takePhoto } from '../lib/photos';
+import { photoUrl, photosBase, photosBaseNow, pickPhotos, takePhoto } from '../lib/photos';
 
-/** Shows a stored photo (a path in app storage, or a data URL in the browser). */
-export function PhotoThumb({ path, className = '' }: { path: string; className?: string }) {
-  const [src, setSrc] = useState<string>();
+/**
+ * Shows a stored photo (a path in app storage, or a data URL in the browser): its 480 px
+ * thumbnail, loaded lazily, or the full copy when there is no thumbnail (or `full` is set).
+ */
+export function PhotoThumb({ path, className = '', full = false }: { path: string; className?: string; full?: boolean }) {
+  const [base, setBase] = useState(photosBaseNow);
+  const [noThumb, setNoThumb] = useState(false);
   useEffect(() => {
+    if (base !== null) return;
     let live = true;
-    void photoSrc(path).then((s) => live && setSrc(s)).catch(() => undefined);
+    void photosBase().then((b) => live && setBase(b)).catch(() => undefined);
     return () => {
       live = false;
     };
-  }, [path]);
-  return src ? <img src={src} alt="" className={`object-cover ${className}`} /> : <div className={`bg-line ${className}`} />;
+  }, [base]);
+  useEffect(() => setNoThumb(false), [path]);
+  if (base === null) return <div className={`bg-line ${className}`} />;
+  return (
+    <img
+      src={photoUrl(base, path, !full && !noThumb)}
+      alt=""
+      loading="lazy"
+      decoding="async"
+      onError={() => setNoThumb(true)}
+      className={`bg-line object-cover ${className}`}
+    />
+  );
 }
 
 /** "Camera" and "Gallery" buttons for a single photo; hands back the saved photo's path. */

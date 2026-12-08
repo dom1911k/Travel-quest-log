@@ -1,5 +1,5 @@
 {
- "version": 2,
+ "version": 3,
  "itinerary": [
   {
    "city": "tokyo",
@@ -919,6 +919,276 @@
    "weather": "dry",
    "duration": "1h",
    "with": "either"
+  },
+  {
+   "id": "tok-photo-alley",
+   "city": "tokyo",
+   "category": "photo",
+   "title": "The narrowest alley you walk down",
+   "why": "A yokocho lane barely wider than your shoulders, lanterns if you're lucky. Sangenjaya's 三角地帯 and Koenji are full of them. Best after dark.",
+   "energy": "low",
+   "weather": "any",
+   "duration": "30m",
+   "with": "solo"
+  },
+  {
+   "id": "tok-photo-microshrine",
+   "city": "tokyo",
+   "category": "photo",
+   "title": "A tiny shrine squeezed between buildings",
+   "why": "Tokyo hides little shrines in gaps between offices and flats: a torii, a fox, an offering. Keep your eyes open on any walk.",
+   "energy": "low",
+   "weather": "dry",
+   "duration": "30m",
+   "with": "either"
+  },
+  {
+   "id": "tok-photo-trainwindow",
+   "city": "tokyo",
+   "category": "photo",
+   "title": "The view from a train window at dusk",
+   "why": "On a line you haven't ridden before. Sunset is around 16:30 in December, so it's an easy one to catch on the way home.",
+   "energy": "low",
+   "weather": "any",
+   "duration": "30m",
+   "with": "either"
+  },
+  {
+   "id": "nii-photo-sea",
+   "city": "niigata",
+   "category": "photo",
+   "title": "The Sea of Japan in winter",
+   "why": "Grey, heavy waves, completely unlike Kyushu's sea. Niigata's coast is a short bus ride from the station.",
+   "energy": "medium",
+   "weather": "dry",
+   "duration": "1h",
+   "dateHint": "2026-12-12",
+   "with": "either"
+  },
+  {
+   "id": "nii-photo-label",
+   "city": "niigata",
+   "category": "photo",
+   "title": "The most beautiful sake label on the shelf",
+   "why": "Stand in front of a liquor shop's wall of Niigata sake and pick the label you'd frame. Buying it is optional (or an omiyage).",
+   "energy": "low",
+   "weather": "any",
+   "duration": "30m",
+   "dateHint": "2026-12-12",
+   "with": "either"
+  },
+  {
+   "id": "kag-photo-tram",
+   "city": "kagoshima",
+   "category": "photo",
+   "title": "A tram gliding over its grass track",
+   "why": "Large parts of Kagoshima's tram line run on lawn-covered tracks. Catch a tram passing over the green.",
+   "energy": "low",
+   "weather": "any",
+   "duration": "30m",
+   "with": "either"
+  },
+  {
+   "id": "kag-photo-sakurajima3",
+   "city": "kagoshima",
+   "category": "photo",
+   "title": "Sakurajima from three different places",
+   "why": "From the city, from the ferry, from a hill. Three photos of the same volcano over your days here, ideally one with a plume.",
+   "energy": "medium",
+   "weather": "dry",
+   "duration": "half-day",
+   "with": "either"
+  },
+  {
+   "id": "kir-photo-trail",
+   "city": "kirishima",
+   "category": "photo",
+   "title": "Trailhead sign and the end of the trail",
+   "why": "Two photos: the sign where your Kirishima hike starts, and wherever it ends (summit, lake or viewpoint). Ebino Kogen has several short and long trails.",
+   "energy": "high",
+   "weather": "dry",
+   "duration": "half-day",
+   "carOnly": true,
+   "with": "risa"
+  },
+  {
+   "id": "kir-photo-steam",
+   "city": "kirishima",
+   "category": "photo",
+   "title": "Steam rising out of the ground",
+   "why": "Kirishima's onsen villages have spots where the ground itself steams and smells of sulphur. Find one at dawn or dusk, when it shows best against the cold air.",
+   "energy": "low",
+   "weather": "dry",
+   "duration": "30m",
+   "carOnly": true,
+   "with": "either"
+  },
+  {
+   "id": "kir-photo-cedar",
+   "city": "kirishima",
+   "category": "photo",
+   "title": "The old sacred cedar at Kirishima Jingu",
+   "why": "The shrine has a giant cedar many centuries old. Stand at its foot and shoot straight up. Pairs with Risa's shrine visit.",
+   "energy": "low",
+   "weather": "dry",
+   "duration": "30m",
+   "with": "risa"
+  },
+  {
+   "id": "miy-photo-haniwa",
+   "city": "miyazaki",
+   "category": "photo",
+   "title": "A haniwa face among the moss",
+   "why": "Heiwadai Park in Miyazaki city has a garden of hundreds of haniwa replicas (ancient clay figures) half-sunk in moss. Find the one with the best expression.",
+   "energy": "low",
+   "weather": "dry",
+   "duration": "1h",
+   "with": "either"
+  },
+  {
+   "id": "miy-photo-phoenix",
+   "city": "miyazaki",
+   "category": "photo",
+   "title": "Phoenix palms against a winter sky",
+   "why": "The Nichinan coast road is lined with palms. It's the least Japanese-looking photo of the trip. Car day.",
+   "energy": "low",
+   "weather": "dry",
+   "duration": "1h",
+   "carOnly": true,
+   "with": "risa"
+  },
+  {
+   "id": "miy-photo-surf",
+   "city": "miyazaki",
+   "category": "photo",
+   "title": "Surfers in December",
+   "why": "Miyazaki is a surf town, and people are in the water all winter around Aoshima and Kisakihama. Watch from the shore with a warm can of coffee.",
+   "energy": "low",
+   "weather": "dry",
+   "duration": "30m",
+   "with": "either"
+  },
+  {
+   "id": "bep-photo-onsensign",
+   "city": "beppu",
+   "category": "photo",
+   "title": "The most elaborate onsen sign you see",
+   "why": "Beppu has more ♨ signs than anywhere else: neon, hand-painted, carved wood, rusted enamel. Keep the best one all three days, or collect a few.",
+   "energy": "low",
+   "weather": "any",
+   "duration": "1h",
+   "with": "either"
+  },
+  {
+   "id": "bep-photo-gutter",
+   "city": "beppu",
+   "category": "photo",
+   "title": "Steam coming out of a street gutter",
+   "why": "In Kannawa, steam rises from drains, walls and pipes along ordinary streets. Shoot one ordinary street that's quietly steaming.",
+   "energy": "low",
+   "weather": "any",
+   "duration": "30m",
+   "with": "either"
+  },
+  {
+   "id": "bep-photo-jimotosen",
+   "city": "beppu",
+   "category": "photo",
+   "title": "The entrance of a neighbourhood bathhouse",
+   "why": "Beppu's jimoto-sen are tiny local baths, some open to visitors for a few hundred yen. Photograph the entrance, never inside.",
+   "energy": "low",
+   "weather": "any",
+   "duration": "30m",
+   "with": "either"
+  },
+  {
+   "id": "yuf-photo-yufudake",
+   "city": "yufuin",
+   "category": "photo",
+   "title": "Yufu-dake's double peak over the fields",
+   "why": "The twin-peaked mountain stands above Yufuin's rice fields, maybe dusted with snow in December. Walk out of the main street until it's clear.",
+   "energy": "low",
+   "weather": "dry",
+   "duration": "1h",
+   "with": "either"
+  },
+  {
+   "id": "yuf-photo-thatch",
+   "city": "yufuin",
+   "category": "photo",
+   "title": "The thatched bathhouse by the lake",
+   "why": "Shitan-yu, a small communal bath with a thatched roof on the shore of Kinrin-ko. The roof alone is worth the photo.",
+   "energy": "low",
+   "weather": "any",
+   "duration": "30m",
+   "with": "either"
+  },
+  {
+   "id": "sho-photo-shimekazari",
+   "city": "shonan",
+   "category": "photo",
+   "title": "The best New Year decoration on a door",
+   "why": "Between Dec 30 and Jan 4, homes and shops hang shimekazari and kadomatsu (straw and pine New Year decorations), and they differ a lot. Pick the most beautiful one you pass.",
+   "energy": "low",
+   "weather": "any",
+   "duration": "30m",
+   "dateHint": "2026-12-30..2027-01-04",
+   "with": "either"
+  },
+  {
+   "id": "sho-photo-enoden",
+   "city": "shonan",
+   "category": "photo",
+   "title": "The Enoden squeezing between houses",
+   "why": "The little Enoden train runs inches from front doors and even down the street near Koshigoe. Wait for one to pass.",
+   "energy": "low",
+   "weather": "dry",
+   "duration": "30m",
+   "with": "either"
+  },
+  {
+   "id": "sho-photo-moss",
+   "city": "shonan",
+   "category": "photo",
+   "title": "A moss-covered jizo or stone in a Kita-Kamakura temple",
+   "why": "Small, quiet and green, even in winter. Pairs with the dawn zazen at Engaku-ji.",
+   "energy": "low",
+   "weather": "dry",
+   "duration": "30m",
+   "with": "solo"
+  },
+  {
+   "id": "kar-photo-asama",
+   "city": "karuizawa",
+   "category": "photo",
+   "title": "Asama-yama with its plume",
+   "why": "The active volcano is visible from much of Karuizawa on clear cold days, snow-covered with a thin trail of steam.",
+   "energy": "low",
+   "weather": "dry",
+   "duration": "30m",
+   "with": "either"
+  },
+  {
+   "id": "kar-photo-lift",
+   "city": "karuizawa",
+   "category": "photo",
+   "title": "The view from the top of the ski lift",
+   "why": "Before the first run of the day. Fuji or Asama on a clear morning, if you're lucky.",
+   "energy": "high",
+   "weather": "dry",
+   "duration": "30m",
+   "with": "risa"
+  },
+  {
+   "id": "kar-photo-tracks",
+   "city": "karuizawa",
+   "category": "photo",
+   "title": "First footprints in fresh snow",
+   "why": "An untouched path or field after a snowfall: yours are the first tracks.",
+   "energy": "medium",
+   "weather": "dry",
+   "duration": "30m",
+   "with": "either"
   }
  ],
  "collections": [
@@ -946,6 +1216,18 @@
    "title": "Every bath you soaked in",
    "why": "The noren curtain or entrance of every onsen and sento. Never photograph inside a bath.",
    "prompt": "Add a bath"
+  },
+  {
+   "id": "col-sitspots",
+   "title": "Where I sat",
+   "why": "The spot of each morning's sit: a ryokan window, a temple step, an Airbnb corner. A quiet record of the practice holding through the trip.",
+   "prompt": "Add today's sit spot"
+  },
+  {
+   "id": "col-trails",
+   "title": "Start and end of every hike",
+   "why": "Two photos per hike: the trailhead sign and wherever it ends.",
+   "prompt": "Add a trailhead or a trail's end"
   }
  ]
 }

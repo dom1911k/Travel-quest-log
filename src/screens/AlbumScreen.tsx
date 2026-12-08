@@ -1,11 +1,11 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { CalendarDays, NotebookPen, Star } from 'lucide-react';
 import type { Nav } from '../App';
 import { Screen } from '../components/ui';
 import { PhotoThumb } from '../components/Photo';
 import { openViewerAt } from '../components/PhotoViewer';
 import { CollectionsList } from './CollectionScreen';
-import { wall, type AlbumDay, type Chapter, type Entry } from '../lib/album';
+import { firstPhotos, wall, type AlbumDay, type Chapter, type Entry } from '../lib/album';
 import { useAlbum, type Album } from '../lib/useAlbum';
 import { cityName } from '../lib/trip';
 
@@ -199,12 +199,25 @@ function EntryView({ e, open, nav, album }: { e: Entry; open: (p: string) => voi
   );
 }
 
+/** The wall grows by this many photos as you scroll, so hundreds of photos stay light. */
+const WALL_PAGE = 60;
+
 function Wall({ album }: { album: Album }) {
   const groups = wall(album.trip, album.photos);
+  const [shown, setShown] = useState(WALL_PAGE);
+  const more = useRef<HTMLDivElement>(null);
+  const total = album.photos.length;
+  useEffect(() => {
+    const el = more.current;
+    if (!el || shown >= total) return;
+    const io = new IntersectionObserver((es) => es.some((e) => e.isIntersecting) && setShown((n) => n + WALL_PAGE), { rootMargin: '600px' });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [shown, total]);
   if (!groups.length) return <Empty album={album} />;
   return (
     <div className="space-y-4">
-      {groups.map((g, i) => (
+      {firstPhotos(groups, shown).map((g, i) => (
         <div key={`${g.key}-${i}`}>
           <p className="mb-1.5 px-1 text-[13px] font-bold tracking-wider text-ink-faint">{chapterTitle(g).toUpperCase()}</p>
           <div className="-mx-4 grid grid-cols-3 gap-0.5">
@@ -216,6 +229,7 @@ function Wall({ album }: { album: Album }) {
           </div>
         </div>
       ))}
+      {shown < total && <div ref={more} className="h-24" />}
     </div>
   );
 }

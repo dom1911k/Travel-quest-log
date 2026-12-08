@@ -18,7 +18,8 @@ Quest data and the itinerary live in [`seed-quests.json`](seed-quests.json).
 | 3 | jpdb WebView, escape protection, strict profile, souvenirs, trip log, weekly review, export | ✅ |
 | Round 2 · A | Latest start for the window, evening reminder, "instead" items open apps, solo or with Risa | ✅ |
 | Round 2 · B | Documenting the trip: gallery copies, moments, photo of the day, Album, collections, trip book | ✅ |
-| Round 2 · C | Polish: scroll position, remembered answers, tabs, haptics, evening palette | ✅ this build |
+| Round 2 · C | Polish: scroll position, remembered answers, tabs, haptics, evening palette | ✅ |
+| Round 3 · A | Stability: rescued camera shots, thumbnails, error screens, daily backup, smaller fixes | ✅ this build |
 
 ---
 
@@ -204,6 +205,32 @@ Never uninstall to update: that deletes the data.
   muted indigo).
 - **"Added to the Album"** shows for two seconds after saving a moment or finishing a quest.
 - Friendlier empty screens, such as "Your first photo will start the Tokyo chapter."
+
+## Round 3, part A: stability
+
+- **No lost camera shots:** the camera writes into the app's own files and the app remembers
+  the shot before the camera opens. If Android closes Japan Quest while the camera is open, the
+  photo is saved anyway the next time the app starts (gallery copy and app copy) and becomes a
+  moment on the day it was taken: "Recovered 1 photo from the camera. It's in the Album."
+- **Thumbnails:** every photo also gets a 480 px copy. Cards, the Album and collections show the
+  thumbnails (loaded lazily); the full-screen viewer and the trip book use the bigger copies.
+  Photos from before this version get their thumbnails once, in the background. The Wall shows
+  60 photos at a time and adds more as you scroll.
+- **Calm error screens:** if a screen crashes it shows "This screen hit an error" with **Back to
+  Today** and **Copy details** instead of a white page. Errors go to **Settings → Diagnostics →
+  App errors**.
+- **Daily backup:** once a day (when the app opens 20+ hours after the last one, and with the
+  evening alarm) everything but the photos is written to **Documents/Japan Quest/Backups**,
+  outside the app, so it survives an uninstall. The last 7 are kept. **Settings → Export and
+  import** shows the last backup, has **Back up now**, and restores from the list. After a
+  reinstall, pick an older one with **Choose a backup file**.
+- **Guard rules** won't save a latest start that's before the evening start.
+- **Work days:** on the itinerary's work days the evening reminder comes at **23:15** (after the
+  16:00–23:00 shift) instead of 21:00.
+- **Deleting** a quest or moment, or removing a photo, also deletes its app copy and thumbnail
+  (a few seconds later). Gallery originals are never touched.
+- **Trip book:** a day gets its big photo plus at most 8 small ones ("+3 more in the app"), at
+  1200 px and thumbnail size. A progress line shows while the photos are prepared.
 
 ## Testing on the Pixel
 

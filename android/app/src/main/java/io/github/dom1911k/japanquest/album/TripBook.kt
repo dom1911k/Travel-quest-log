@@ -27,17 +27,36 @@ import java.util.zip.ZipOutputStream
 object TripBook {
     fun dir(ctx: Context) = File(ctx.cacheDir, "tripbook")
 
-    /** Writes the page and copies the app's photos it uses into images/. */
-    fun write(ctx: Context, html: String, images: List<String>): File {
+    const val LARGE_SIDE = 1200
+
+    /**
+     * Writes the page and the photos it uses: [large] ones (the cover and each day's big photo)
+     * at 1200 px into images/, [small] ones (grids) at thumbnail size into images/small/.
+     */
+    fun write(ctx: Context, html: String, large: List<String>, small: List<String>, progress: (Int, Int) -> Unit = { _, _ -> }): File {
         val dir = dir(ctx)
         dir.deleteRecursively()
         val img = File(dir, "images").also { it.mkdirs() }
+        val smallDir = File(img, "small").also { it.mkdirs() }
         File(dir, "index.html").writeText(html)
-        for (path in images) {
+        val jobs = large.map { it to true } + small.map { it to false }
+        jobs.forEachIndexed { i, (path, big) ->
             val name = File(path).name
-            if (!path.startsWith("photos/") || name.contains("..")) continue
-            val src = File(ctx.filesDir, path)
-            if (src.exists()) src.copyTo(File(img, name), overwrite = true)
+            if (path.startsWith("photos/") && !name.contains("..") && !path.removePrefix("photos/").contains('/')) {
+                val src = File(ctx.filesDir, path)
+                if (src.exists()) {
+                    runCatching {
+                        if (big) {
+                            PhotoStore.scaledCopy(src, File(img, name), LARGE_SIDE, 80)
+                        } else {
+                            val thumb = File(ctx.filesDir, PhotoStore.thumbFor(path)!!)
+                            if (thumb.exists()) thumb.copyTo(File(smallDir, name), overwrite = true)
+                            else PhotoStore.scaledCopy(src, File(smallDir, name), PhotoStore.THUMB_SIDE, 78)
+                        }
+                    }
+                }
+            }
+            progress(i + 1, jobs.size)
         }
         return dir
     }

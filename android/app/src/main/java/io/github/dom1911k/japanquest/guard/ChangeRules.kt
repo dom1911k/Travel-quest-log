@@ -32,6 +32,9 @@ object ChangeRules {
     /** Minutes into the guard day (04:00 = 0), so 01:00 counts as later than 23:00. */
     fun guardMinute(min: Int): Int = ((min - DayClock.RESET_HOUR * 60) % (24 * 60) + 24 * 60) % (24 * 60)
 
+    /** The latest start has to come after the evening start (in guard-day order, so 00:30 is after 18:00). */
+    fun windowValid(eveningStartMin: Int, latestStartMin: Int): Boolean = guardMinute(latestStartMin) > guardMinute(eveningStartMin)
+
     /** Splits a wished-for [next] into what applies now and what has to wait. */
     fun split(current: Rules, next: Rules): Pair<Rules, List<Change>> {
         val delayed = mutableListOf<Change>()

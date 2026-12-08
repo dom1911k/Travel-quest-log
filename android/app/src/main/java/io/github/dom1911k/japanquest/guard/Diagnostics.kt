@@ -88,6 +88,7 @@ object Diagnostics {
             .put("audio", toArr(DiagLog.read(ctx, DiagLog.AUDIO, from)))
             .put("windows", toArr(DiagLog.read(ctx, DiagLog.WINDOW, from).takeLast(300)))
             .put("service", toArr(DiagLog.read(ctx, DiagLog.SERVICE, from - 7 * 86_400_000L).takeLast(100)))
+            .put("appErrors", toArr(DiagLog.read(ctx, DiagLog.APP, from - 7 * 86_400_000L).takeLast(100)))
             .put("exits", exits(ctx))
             .put("guardLog", toArr(GuardLog.all(ctx).filter { it.optLong("t") >= from }))
     }

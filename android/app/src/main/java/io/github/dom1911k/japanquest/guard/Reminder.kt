@@ -11,6 +11,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import io.github.dom1911k.japanquest.MainActivity
 import io.github.dom1911k.japanquest.R
+import io.github.dom1911k.japanquest.album.Backups
 import org.json.JSONObject
 import java.time.LocalDate
 import java.time.ZoneId
@@ -27,6 +28,8 @@ object ReminderText {
         val starred: Boolean = false,
         val tripStart: String = "",
         val tripEnd: String = "",
+        /** Days Dom works 16:00–23:00 (from the itinerary): the reminder waits until 23:15. */
+        val workdays: Set<String> = emptySet(),
     )
 
     /** "1 journal page · pick tomorrow's one thing · star today's photo", or null when nothing is open. */
@@ -54,6 +57,7 @@ object ReminderText {
                 starred = o.optBoolean("starred"),
                 tripStart = o.optString("tripStart"),
                 tripEnd = o.optString("tripEnd"),
+                workdays = o.optJSONArray("workdays")?.let { a -> (0 until a.length()).map { a.optString(it) }.toSet() } ?: emptySet(),
             )
         }
     } catch (_: Exception) {
@@ -84,18 +88,35 @@ object Reminder {
         schedule(ctx)
     }
 
-    fun setState(ctx: Context, json: String) = prefs(ctx).edit().putString("state", json).apply()
+    /** The mirrored state; the alarm moves when the work days change. */
+    fun setState(ctx: Context, json: String) {
+        val before = ReminderText.parse(prefs(ctx).getString("state", null))?.workdays
+        prefs(ctx).edit().putString("state", json).apply()
+        if (ReminderText.parse(json)?.workdays != before) schedule(ctx)
+    }
+
+    private fun workdays(ctx: Context): Set<String> = ReminderText.parse(prefs(ctx).getString("state", null))?.workdays ?: emptySet()
+
+    /** On a work day (16:00–23:00) the reminder comes at 23:15, or later if it's set later. */
+    const val WORKDAY_MINUTE = 23 * 60 + 15
+
+    fun minuteOn(date: String, minute: Int, workdays: Set<String>): Int =
+        if (date in workdays) maxOf(minute, WORKDAY_MINUTE) else minute
 
     fun json(ctx: Context): JSONObject = JSONObject()
         .put("on", on(ctx))
         .put("minute", minute(ctx))
         .put("notificationsAllowed", NotificationManagerCompat.from(ctx).areNotificationsEnabled())
 
-    /** The next time the reminder is due, after [now]. */
-    fun nextAt(now: Long, minute: Int, zone: ZoneId): Long {
+    /** The next time the reminder is due, after [now]: [minute], or 23:15 on a work day. */
+    fun nextAt(now: Long, minute: Int, zone: ZoneId, workdays: Set<String> = emptySet()): Long {
         val n = ZonedDateTime.ofInstant(java.time.Instant.ofEpochMilli(now), zone)
-        var t = n.withHour(minute / 60).withMinute(minute % 60).withSecond(0).withNano(0)
-        if (!t.isAfter(n)) t = t.plusDays(1)
+        fun on(d: ZonedDateTime): ZonedDateTime {
+            val m = minuteOn(d.toLocalDate().toString(), minute, workdays)
+            return d.withHour(m / 60).withMinute(m % 60).withSecond(0).withNano(0)
+        }
+        var t = on(n)
+        if (!t.isAfter(n)) t = on(n.plusDays(1))
         return t.toInstant().toEpochMilli()
     }
 
@@ -104,18 +125,21 @@ object Reminder {
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
 
-    /** (Re)sets the alarm, or cancels it when the reminder is off. Cheap, so it runs at every app start. */
+    /**
+     * (Re)sets the alarm. Cheap, so it runs at every app start. It stays set with the reminder off
+     * too, because the evening alarm also makes the daily backup.
+     */
     fun schedule(ctx: Context) {
         val am = ctx.getSystemService(AlarmManager::class.java) ?: return
         val pi = alarmIntent(ctx)
         am.cancel(pi)
-        if (!on(ctx)) return
         // Inexact on purpose: no exact-alarm permission needed, and a few minutes either way is fine.
-        am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, nextAt(System.currentTimeMillis(), minute(ctx), ZoneId.systemDefault()), pi)
+        am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, nextAt(System.currentTimeMillis(), minute(ctx), ZoneId.systemDefault(), workdays(ctx)), pi)
     }
 
     fun fire(ctx: Context) {
         try {
+            runCatching { Backups.runTonight(ctx) }
             if (!on(ctx) || !NotificationManagerCompat.from(ctx).areNotificationsEnabled()) return
             val today = DayClock.dayKey(System.currentTimeMillis(), ZoneId.systemDefault())
             val text = ReminderText.build(ReminderText.parse(prefs(ctx).getString("state", null)), today) ?: return
@@ -154,6 +178,15 @@ object Reminder {
 /** The reminder's alarm, and the system events after which alarms have to be set again. */
 class ReminderReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) {
-        if (intent.action == Reminder.FIRE) Reminder.fire(ctx) else Reminder.schedule(ctx)
+        if (intent.action != Reminder.FIRE) return Reminder.schedule(ctx)
+        // The backup writes a file: off the main thread, with the receiver kept alive meanwhile.
+        val done = goAsync()
+        Thread {
+            try {
+                Reminder.fire(ctx)
+            } finally {
+                done.finish()
+            }
+        }.start()
     }
 }

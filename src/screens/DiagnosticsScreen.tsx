@@ -111,6 +111,15 @@ export function DiagnosticsScreen({ nav }: { nav: Nav }) {
           </div>
 
           <SectionTitle>Raw signals</SectionTitle>
+          <Fold title="App errors (7 days)" count={d.appErrors?.length ?? 0} open={!!d.appErrors?.length}>
+            {(d.appErrors ?? []).map((r, i) => (
+              <Line key={i} t={dateTime(r.t)}>
+                <b className="font-semibold">{r.kind}</b> {r.screen ? `on ${r.screen}: ` : ''}
+                {r.message}
+                {r.stack && <span className="block whitespace-pre-wrap font-mono text-[11px] text-ink-faint">{r.stack}</span>}
+              </Line>
+            ))}
+          </Fold>
           <Fold title="Service lifecycle" count={d.service.length}>
             {d.service.map((r, i) => <Line key={i} t={dateTime(r.t)}>{r.event}</Line>)}
           </Fold>

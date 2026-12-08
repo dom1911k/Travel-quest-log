@@ -101,6 +101,33 @@ export interface Diagnostics {
   service: ServiceRow[];
   exits?: ExitRow[];
   guardLog?: LogEntry[];
+  appErrors?: AppErrorRow[];
+}
+
+/** An error in the app's own screens. */
+export interface AppErrorRow {
+  t: number;
+  kind: string;
+  message: string;
+  stack: string;
+  screen: string;
+}
+
+/** A photo saved from the camera that the app never got back (Android closed it meanwhile). */
+export interface RecoveredShot {
+  path: string;
+  takenAt: number;
+  gallery: boolean;
+}
+
+/** The automatic daily backup in Documents/Japan Quest/Backups. */
+export interface BackupInfo {
+  lastAt: number;
+  lastName?: string | null;
+  lastError?: string | null;
+  folder: string;
+  files: { name: string; uri: string; at: number; bytes: number }[];
+  written?: string | null;
 }
 
 export interface ExitRow {
@@ -214,6 +241,8 @@ export interface ReminderState {
   starred: boolean;
   tripStart: string;
   tripEnd: string;
+  /** From the itinerary: on these days the reminder comes at 23:15. */
+  workdays: string[];
 }
 
 interface GuardPlugin {
@@ -228,7 +257,14 @@ interface GuardPlugin {
   setInstead(o: { instead: InsteadItem[] }): Promise<RulesState>;
   takePhoto(): Promise<{ cancelled?: boolean; path?: string; takenAt?: number; gallery?: boolean }>;
   pickPhotos(o: { max: number }): Promise<{ photos: { path: string; takenAt: number }[]; failed?: number }>;
-  openTripBook(o: { html: string; images: string[]; title: string }): Promise<void>;
+  rescuePhotos(): Promise<{ photos: RecoveredShot[] }>;
+  ackRecovered(o: { paths: string[] }): Promise<void>;
+  makeThumbs(): Promise<{ made: number }>;
+  openTripBook(o: { html: string; large: string[]; small: string[]; title: string }): Promise<void>;
+  backup(o: { web: string; mode: 'snapshot' | 'open' | 'now' }): Promise<BackupInfo>;
+  getBackups(): Promise<BackupInfo>;
+  readBackup(o: { uri: string }): Promise<{ text: string; photos: number }>;
+  logError(o: { kind: string; message: string; stack: string; screen: string }): Promise<void>;
   setEvening(o: { on: boolean }): Promise<{ systemDark: boolean }>;
   systemDark(): Promise<{ dark: boolean }>;
   getReminder(): Promise<ReminderSettings>;
@@ -238,7 +274,7 @@ interface GuardPlugin {
   exportNative(): Promise<NativeExport>;
   importNative(o: { data: NativeExport }): Promise<{ logAdded: number; delayed: number }>;
   shareExport(o: { name: string; text: string; zip: boolean }): Promise<{ bytes: number }>;
-  pickImport(): Promise<{ text?: string; photos?: number; cancelled?: boolean }>;
+  pickImport(o?: { backups?: boolean }): Promise<{ text?: string; photos?: number; cancelled?: boolean }>;
   getDiagnostics(o?: { from?: number }): Promise<Diagnostics>;
   clearDiagnostics(): Promise<void>;
   getState(): Promise<GuardState>;
@@ -249,6 +285,8 @@ interface GuardPlugin {
   getLog(): Promise<{ entries: LogEntry[] }>;
   takeLaunchPage(): Promise<{ page?: NativePage | null }>;
   addListener(event: 'navigate', fn: (e: { page: NativePage }) => void): Promise<PluginListenerHandle>;
+  addListener(event: 'photosRecovered', fn: () => void): Promise<PluginListenerHandle>;
+  addListener(event: 'tripBookProgress', fn: (e: { done: number; total: number }) => void): Promise<PluginListenerHandle>;
 }
 
 export const isNative = Capacitor.isNativePlatform();
@@ -307,10 +345,28 @@ const webStub: GuardPlugin = {
   async pickPhotos() {
     return { photos: [] };
   },
+  async rescuePhotos() {
+    return { photos: [] };
+  },
+  async ackRecovered() {},
+  async makeThumbs() {
+    return { made: 0 };
+  },
   async openTripBook({ html }) {
     const w = window.open('', '_blank');
     w?.document.write(html);
   },
+  async backup({ mode }) {
+    if (mode === 'now') stub.backups = [{ name: `japan-quest-${new Date().toISOString().slice(0, 10)}-2102.json`, uri: 'stub', at: Date.now(), bytes: 182_000 }, ...stub.backups].slice(0, 7);
+    return { lastAt: stub.backups[0]?.at ?? 0, folder: 'Documents/Japan Quest/Backups', files: [...stub.backups], written: mode === 'now' ? stub.backups[0].name : null };
+  },
+  async getBackups() {
+    return { lastAt: stub.backups[0]?.at ?? 0, folder: 'Documents/Japan Quest/Backups', files: [...stub.backups] };
+  },
+  async readBackup() {
+    throw new Error('Only in the app');
+  },
+  async logError() {},
   async setEvening() {
     return { systemDark: window.matchMedia('(prefers-color-scheme: dark)').matches };
   },
@@ -411,6 +467,7 @@ const stub = {
   } as Rules,
   pending: [] as PendingChange[],
   reminder: { on: true, minute: 21 * 60, notificationsAllowed: true } as ReminderSettings,
+  backups: [] as BackupInfo['files'],
   instead: ['Read on the e-reader', 'An audiobook', 'Write 1 journal page', 'Walk to the konbini', "Today's quest", 'A sento'].map((text): InsteadItem => ({ text })),
 };
 

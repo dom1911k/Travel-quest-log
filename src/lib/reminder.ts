@@ -35,6 +35,7 @@ export function useReminderMirror() {
         starred: !!rec?.star,
         tripStart: it[0]?.from ?? '',
         tripEnd: it[it.length - 1]?.to ?? '',
+        workdays: trip.workdays,
       }
     : null;
   const key = JSON.stringify(state);

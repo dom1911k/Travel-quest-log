@@ -30,7 +30,11 @@ function ReminderRow() {
       <span className="min-w-0 flex-1">
         <span className="block text-[16px] font-semibold">Evening reminder</span>
         <span className="block text-[14px] text-ink-soft">
-          {!r.notificationsAllowed ? 'Notifications are off for Japan Quest, so it stays quiet' : r.on ? 'Once, with what’s still open today' : 'Off'}
+          {!r.notificationsAllowed
+            ? 'Notifications are off for Japan Quest, so it stays quiet'
+            : r.on
+              ? `Once, with what’s still open today. On work days at ${hhmm(Math.max(r.minute, 23 * 60 + 15))}.`
+              : 'Off'}
         </span>
       </span>
       {r.on && (

@@ -7,6 +7,7 @@ import { Sheet } from '../components/Sheet';
 import { AppPicker } from '../components/AppPicker';
 import { Guard, type InstalledApp, type InsteadItem, type PendingChange, type Profile } from '../lib/guard';
 import { hhmm, parseHhmm } from '../lib/format';
+import { windowValid } from '../lib/pending';
 import { useAppLabels, useRules } from '../lib/useRules';
 
 const THRESHOLDS = [10, 15, 20, 30];
@@ -31,6 +32,7 @@ export function GuardSettingsScreen({ nav }: { nav: Nav }) {
   const [item, setItem] = useState('');
   const [dirty, setDirty] = useState(false);
   const [delayed, setDelayed] = useState<PendingChange[]>();
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!r || dirty) return;
@@ -55,6 +57,7 @@ export function GuardSettingsScreen({ nav }: { nav: Nav }) {
 
   const startMin = parseHhmm(start);
   const latestMin = parseHhmm(latest);
+  const windowOk = startMin === null || latestMin === null || s.profile === 'strict' || windowValid(startMin, latestMin);
   // Apps the guard blocks (now or once the wait is over) can't be linked.
   const blocked = new Set([...r.current.blocked, ...r.rules.blocked]);
   const hide = (a: InstalledApp) => blocked.has(a.pkg) || (s.profile === 'strict' && a.browser);
@@ -63,14 +66,22 @@ export function GuardSettingsScreen({ nav }: { nav: Nav }) {
   const save = async () => {
     if (startMin === null || latestMin === null) return;
     if (s.profile === 'strict' && r.current.profile !== 'strict' && r.protected && !confirm(STRICT_QUESTION)) return;
-    await Guard.setInstead({ instead: s.instead });
-    const res = await Guard.setRules({
-      eveningStartMin: startMin,
-      windowMinutes: s.windowMinutes,
-      windowLatestStartMin: latestMin,
-      sitThresholdMin: s.sitThresholdMin,
-      profile: s.profile,
-    });
+    if (!windowOk) return;
+    setError(null);
+    let res;
+    try {
+      await Guard.setInstead({ instead: s.instead });
+      res = await Guard.setRules({
+        eveningStartMin: startMin,
+        windowMinutes: s.windowMinutes,
+        windowLatestStartMin: latestMin,
+        sitThresholdMin: s.sitThresholdMin,
+        profile: s.profile,
+      });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+      return;
+    }
     setR(res);
     setDirty(false);
     if (res.delayed?.length) setDelayed(res.delayed);
@@ -137,8 +148,13 @@ export function GuardSettingsScreen({ nav }: { nav: Nav }) {
             setLatest(e.target.value);
             setDirty(true);
           }}
-          className="mt-3 min-h-12 rounded-xl border border-line bg-white px-3 text-[18px] tabular-nums outline-none focus:border-indigo/50"
+          className={`mt-3 min-h-12 rounded-xl border bg-white px-3 text-[18px] tabular-nums outline-none focus:border-indigo/50 ${windowOk ? 'border-line' : 'border-beni'}`}
         />
+        {!windowOk && (
+          <p className="mt-2 text-[14px] text-beni">
+            Has to be after the evening start ({start}), or the window could never be started.
+          </p>
+        )}
       </Card>
 
       <Card>
@@ -245,7 +261,8 @@ export function GuardSettingsScreen({ nav }: { nav: Nav }) {
 
       <div className="h-20" />
       <div className="fixed inset-x-0 mx-auto max-w-xl px-4 pb-3" style={{ bottom: 'calc(4rem + env(safe-area-inset-bottom))' }}>
-        <Button className="w-full shadow-sm" disabled={!dirty || startMin === null || latestMin === null} onClick={() => void save()}>
+        {error && <p className="mb-2 rounded-xl bg-paper px-3 py-2 text-center text-[14px] text-beni shadow-sm">{error}</p>}
+        <Button className="w-full shadow-sm" disabled={!dirty || startMin === null || latestMin === null || !windowOk} onClick={() => void save()}>
           Save
         </Button>
       </div>

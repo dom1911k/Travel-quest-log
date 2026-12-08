@@ -13,6 +13,7 @@ import android.os.Build
 import android.os.Process
 import android.provider.MediaStore
 import android.provider.Settings
+import io.github.dom1911k.japanquest.album.Backups
 import io.github.dom1911k.japanquest.album.PhotoStore
 import io.github.dom1911k.japanquest.album.TripBook
 import io.github.dom1911k.japanquest.album.TripBookActivity
@@ -155,7 +156,12 @@ class GuardPlugin : Plugin() {
                 latestStartMin = int("windowLatestStartMin")?.coerceIn(0, 24 * 60 - 1) ?: t.latestStartMin,
                 sitThresholdMin = int("sitThresholdMin")?.coerceIn(1, 120) ?: t.sitThresholdMin,
                 profile = d.optString("profile").takeIf { it == ChangeRules.PHONE || it == ChangeRules.STRICT } ?: t.profile,
-            )
+            ).also {
+                val touchesWindow = d.has("eveningStartMin") || d.has("windowLatestStartMin")
+                if (touchesWindow && !ChangeRules.windowValid(it.eveningStartMin, it.latestStartMin)) {
+                    throw IllegalArgumentException("The latest start has to be after the evening start.")
+                }
+            }
         }
         if (d.has("profile")) GuardPrefs(ctx).profileChosen = true
         val newIds = v.pending.map { it.id }.toSet() - before.pending.map { it.id }.toSet()
@@ -340,6 +346,13 @@ class GuardPlugin : Plugin() {
             .addCategory(Intent.CATEGORY_OPENABLE)
             .setType("*/*")
             .putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("application/json", "application/zip", "application/octet-stream", "text/plain"))
+        // Starts in Documents/Japan Quest/Backups (the picker treats it as a hint).
+        if (call.getBoolean("backups") == true) {
+            i.putExtra(
+                android.provider.DocumentsContract.EXTRA_INITIAL_URI,
+                android.provider.DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:" + Backups.FOLDER.trimEnd('/')),
+            )
+        }
         startActivityForResult(call, i, "importPicked")
     }
 
@@ -355,9 +368,10 @@ class GuardPlugin : Plugin() {
 
     // ---- Photos (camera and gallery) ----
 
+    /** The shot the camera has open in this process (null after Android killed the app). */
     private var cameraFile: File? = null
 
-    private fun savedJson(s: PhotoStore.Saved) = JSObject().put("path", s.path).put("takenAt", s.takenAt).put("gallery", s.gallery)
+    private fun savedJson(s: PhotoStore.Saved) = JSObject.fromJSONObject(s.json())
 
     /** Opens the camera; the shot goes full size to Pictures/Japan Quest and small into the app. */
     @PluginMethod
@@ -372,21 +386,67 @@ class GuardPlugin : Plugin() {
         try {
             startActivityForResult(call, intent, "photoTaken")
         } catch (e: Exception) {
+            cameraFile = null
+            f.delete()
+            PhotoStore.clearPending(ctx)
             call.reject("No camera app found")
         }
     }
 
     @ActivityCallback
     private fun photoTaken(call: PluginCall?, result: ActivityResult) {
-        if (call == null) return
-        val f = cameraFile
+        val inMemory = cameraFile
         cameraFile = null
-        if (result.resultCode != Activity.RESULT_OK || f == null || !f.exists() || f.length() == 0L) {
+        // After Android killed the app, only the remembered path knows where the shot went.
+        val f = inMemory ?: PhotoStore.pendingCameraFile(ctx)
+        PhotoStore.clearPending(ctx)
+        val ok = result.resultCode == Activity.RESULT_OK && f != null && f.exists() && f.length() > 0
+        if (!ok) {
             f?.delete()
-            return call.resolve(JSObject().put("cancelled", true))
+            call?.resolve(JSObject().put("cancelled", true))
+            return
         }
-        background(call) { savedJson(PhotoStore.saveCapture(ctx, f)) }
+        if (inMemory != null && call != null) {
+            background(call) {
+                val saved = savedJson(PhotoStore.saveCapture(ctx, f!!))
+                sweepOrphans()
+                saved
+            }
+            return
+        }
+        // The page that asked is gone: save it as a recovered shot; the new page makes a moment of it.
+        Thread {
+            runCatching { PhotoStore.saveCapture(ctx, f!!) }.getOrNull()?.let { PhotoStore.addRecovered(ctx, it) }
+            sweepOrphans()
+            notifyListeners("photosRecovered", JSObject(), true)
+            call?.resolve(JSObject().put("recovered", true))
+        }.start()
     }
+
+    /** Leftover shots from earlier camera trips, if any. */
+    private fun sweepOrphans() {
+        if (runCatching { PhotoStore.rescue(ctx, cameraFile?.name) }.getOrDefault(emptyList()).isNotEmpty()) {
+            notifyListeners("photosRecovered", JSObject(), true)
+        }
+    }
+
+    /** At every app start: saves leftover camera shots and returns those still without a moment. */
+    @PluginMethod
+    fun rescuePhotos(call: PluginCall) = background(call) {
+        runCatching { PhotoStore.rescue(ctx, cameraFile?.name) }
+        JSObject().put("photos", PhotoStore.recovered(ctx))
+    }
+
+    /** The web side made moments for these recovered shots. */
+    @PluginMethod
+    fun ackRecovered(call: PluginCall) = background(call) {
+        PhotoStore.ackRecovered(ctx, call.getArray("paths")?.toList<String>()?.toSet() ?: emptySet())
+        JSObject()
+    }
+
+    /** Thumbnails for photos saved before they existed (and after an import). */
+    @PluginMethod
+    fun makeThumbs(call: PluginCall) = background(call) { JSObject().put("made", PhotoStore.makeThumbs(ctx)) }
 
     /** The system photo picker, up to `max` photos. App copies only (they're already in the gallery). */
     @PluginMethod
@@ -427,11 +487,19 @@ class GuardPlugin : Plugin() {
     @PluginMethod
     fun openTripBook(call: PluginCall) {
         val html = call.getString("html") ?: return call.reject("No book")
-        val images = call.getArray("images")?.toList<String>() ?: emptyList()
+        val large = call.getArray("large")?.toList<String>() ?: emptyList()
+        val small = call.getArray("small")?.toList<String>() ?: emptyList()
         val title = call.getString("title") ?: "Trip book"
         Thread {
             try {
-                TripBook.write(ctx, html, images)
+                var last = 0L
+                TripBook.write(ctx, html, large, small) { done, total ->
+                    val now = System.currentTimeMillis()
+                    if (now - last > 120 || done == total) {
+                        last = now
+                        notifyListeners("tripBookProgress", JSObject().put("done", done).put("total", total))
+                    }
+                }
                 ctx.startActivity(
                     Intent(ctx, TripBookActivity::class.java).putExtra(TripBookActivity.EXTRA_TITLE, title)
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
@@ -441,6 +509,51 @@ class GuardPlugin : Plugin() {
                 call.reject(e.message ?: e.javaClass.simpleName)
             }
         }.start()
+    }
+
+    // ---- Automatic backup ----
+
+    /**
+     * mode "snapshot": only keeps the web tables for the evening alarm's backup.
+     * mode "open": also backs up if 20+ hours have passed. mode "now": backs up now.
+     */
+    @PluginMethod
+    fun backup(call: PluginCall) = background(call) {
+        val web = call.getString("web") ?: throw IllegalArgumentException("No data")
+        val mode = call.getString("mode") ?: "snapshot"
+        Backups.saveSnapshot(ctx, web)
+        val written = when (mode) {
+            "now" -> Backups.write(ctx, web)
+            "open" -> if (io.github.dom1911k.japanquest.album.BackupPlan.dueOnOpen(Backups.lastAt(ctx), System.currentTimeMillis())) Backups.write(ctx, web) else null
+            else -> null
+        }
+        JSObject.fromJSONObject(Backups.json(ctx)).put("written", written)
+    }
+
+    @PluginMethod
+    fun getBackups(call: PluginCall) = background(call) { JSObject.fromJSONObject(Backups.json(ctx)) }
+
+    /** One of the backups listed by getBackups, as text. */
+    @PluginMethod
+    fun readBackup(call: PluginCall) = background(call) {
+        val uri = call.getString("uri") ?: throw IllegalArgumentException("No file")
+        val (text, photos) = DataTransfer.read(ctx, Uri.parse(uri))
+        JSObject().put("text", text).put("photos", photos)
+    }
+
+    // ---- App errors (for the diagnostics screen) ----
+
+    @PluginMethod
+    fun logError(call: PluginCall) {
+        DiagLog.append(
+            ctx, DiagLog.APP,
+            org.json.JSONObject()
+                .put("kind", call.getString("kind") ?: "error")
+                .put("message", (call.getString("message") ?: "").take(500))
+                .put("stack", (call.getString("stack") ?: "").take(1500))
+                .put("screen", call.getString("screen") ?: ""),
+        )
+        call.resolve()
     }
 
     // ---- Evening palette ----

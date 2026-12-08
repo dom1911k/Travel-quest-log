@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import seed from '../../seed-quests.json';
-import { addPhotos, applyStar, chapterKey, chapters, makeCover, migrateQuest, wall, albumPhotos, type DayLike, type Moment } from './album';
+import { addPhotos, applyStar, chapterKey, chapters, makeCover, migrateQuest, wall, albumPhotos, firstPhotos, type DayLike, type Moment } from './album';
 import { tripFromSeed, type Quest, type Seed } from './trip';
 
 const trip = tripFromSeed(seed as Seed);
@@ -86,5 +86,21 @@ describe('album chapters', () => {
   it('the wall goes newest first with a divider per chapter', () => {
     const photos = albumPhotos(quests, moments, days, () => 'tokyo');
     expect(wall(trip, photos).map((g) => `${g.key}:${g.photos.length}`)).toEqual(['stay-8:2', 'stay-0:4', 'before:1']);
+  });
+});
+
+describe('the wall in pages', () => {
+  it('shows the first n photos and keeps their groups', () => {
+    const g = [
+      { key: 'a', photos: [1, 2, 3] },
+      { key: 'b', photos: [4, 5] },
+      { key: 'c', photos: [6] },
+    ];
+    expect(firstPhotos(g, 4)).toEqual([
+      { key: 'a', photos: [1, 2, 3] },
+      { key: 'b', photos: [4] },
+    ]);
+    expect(firstPhotos(g, 60)).toEqual(g);
+    expect(firstPhotos(g, 0)).toEqual([]);
   });
 });

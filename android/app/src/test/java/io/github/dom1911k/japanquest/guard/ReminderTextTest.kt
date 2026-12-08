@@ -47,4 +47,22 @@ class ReminderTextTest {
         assertEquals(ms(16, 21, 0), Reminder.nextAt(ms(15, 21, 0), 21 * 60, zone))
         assertEquals(ms(16, 21, 0), Reminder.nextAt(ms(15, 22, 30), 21 * 60, zone))
     }
+
+    @Test
+    fun onWorkDaysTheReminderWaitsUntil2315() {
+        val zone = ZoneId.of("Asia/Tokyo")
+        fun ms(d: Int, h: Int, m: Int) = ZonedDateTime.of(2026, 12, d, h, m, 0, 0, zone).toInstant().toEpochMilli()
+        val work = setOf("2026-12-16", "2026-12-17")
+        // The 16th is a work day: 23:15, not 21:00.
+        assertEquals(ms(16, 23, 15), Reminder.nextAt(ms(16, 12, 0), 21 * 60, zone, work))
+        assertEquals(ms(16, 23, 15), Reminder.nextAt(ms(16, 21, 30), 21 * 60, zone, work))
+        // After it, the next one is the 17th (also work), then back to 21:00 on the 18th.
+        assertEquals(ms(17, 23, 15), Reminder.nextAt(ms(16, 23, 15), 21 * 60, zone, work))
+        assertEquals(ms(18, 21, 0), Reminder.nextAt(ms(17, 23, 20), 21 * 60, zone, work))
+        // From a day off, the next work day's reminder is at 23:15.
+        assertEquals(ms(16, 23, 15), Reminder.nextAt(ms(15, 21, 5), 21 * 60, zone, work))
+        // A reminder set later than 23:15 stays later.
+        assertEquals(23 * 60 + 40, Reminder.minuteOn("2026-12-16", 23 * 60 + 40, work))
+        assertEquals(21 * 60, Reminder.minuteOn("2026-12-18", 21 * 60, work))
+    }
 }

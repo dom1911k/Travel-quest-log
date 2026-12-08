@@ -14,7 +14,9 @@ object DiagLog {
     const val WINDOW = "window"
     const val SERVICE = "service"
     const val AUDIO = "audio"
-    val ALL = listOf(MEDIA, NOTIF, WINDOW, SERVICE, AUDIO)
+    /** Errors in the app's own screens (render errors, uncaught errors and rejections). */
+    const val APP = "app"
+    val ALL = listOf(MEDIA, NOTIF, WINDOW, SERVICE, AUDIO, APP)
 
     private const val MAX_BYTES = 400_000L
     private const val KEEP_LINES = 1500

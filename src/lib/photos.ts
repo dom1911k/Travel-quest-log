@@ -4,6 +4,7 @@ import { Share } from '@capacitor/share';
 import { Guard, isNative } from './guard';
 import { getMeta, setMeta } from './db';
 import { toast } from '../components/Toast';
+import { thumbPath } from './photoPaths';
 
 /** A photo now in the app's storage. */
 export interface Shot {
@@ -69,11 +70,34 @@ export async function pickPhotos(max: number): Promise<Shot[]> {
   return r.photos;
 }
 
-/** A src for an <img>. */
+// The app's files folder as a URI, looked up once: after that every src is worked out at once.
+let filesBase: string | null = null;
+let filesBasePromise: Promise<string> | null = null;
+
+export function photosBase(): Promise<string> {
+  if (filesBase !== null) return Promise.resolve(filesBase);
+  filesBasePromise ??= (isNative ? Filesystem.getUri({ path: '', directory: Directory.Data }).then((r) => r.uri.replace(/\/+$/, '')) : Promise.resolve(''))
+    .then((b) => (filesBase = b))
+    .catch((e) => {
+      filesBasePromise = null;
+      throw e;
+    });
+  return filesBasePromise;
+}
+
+/** The files folder, if already known (so a thumbnail can render on the first pass). */
+export const photosBaseNow = () => filesBase;
+
+/** An <img> src for a stored photo, or its 480 px thumbnail. */
+export function photoUrl(base: string, path: string, thumb = false): string {
+  if (path.startsWith('data:')) return path;
+  return Capacitor.convertFileSrc(`${base}/${thumb ? thumbPath(path) : path}`);
+}
+
+/** A src for an <img>, full size (the viewer). */
 export async function photoSrc(path: string): Promise<string> {
   if (path.startsWith('data:')) return path;
-  const { uri } = await Filesystem.getUri({ path, directory: Directory.Data });
-  return Capacitor.convertFileSrc(uri);
+  return photoUrl(await photosBase(), path);
 }
 
 /** The Android share sheet for one photo (the app copy). */

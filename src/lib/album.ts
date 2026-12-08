@@ -234,3 +234,15 @@ export function wall(trip: Trip, photos: AlbumPhoto[]): { key: string; city: str
   }
   return out;
 }
+
+/** The wall renders in pages: the first `n` photos, keeping their groups. */
+export function firstPhotos<G extends { photos: unknown[] }>(groups: G[], n: number): G[] {
+  const out: G[] = [];
+  let left = n;
+  for (const g of groups) {
+    if (left <= 0) break;
+    out.push(g.photos.length <= left ? g : { ...g, photos: g.photos.slice(0, left) });
+    left -= g.photos.length;
+  }
+  return out;
+}

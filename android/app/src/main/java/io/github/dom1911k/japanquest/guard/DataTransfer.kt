@@ -78,7 +78,8 @@ object DataTransfer {
             zip.putNextEntry(ZipEntry("data.json"))
             zip.write(text.toByteArray())
             zip.closeEntry()
-            File(ctx.filesDir, PHOTOS).listFiles()?.sortedBy { it.name }?.forEach { f ->
+            // Only the photos themselves: thumbnails are made again after a restore.
+            File(ctx.filesDir, PHOTOS).listFiles()?.filter { it.isFile }?.sortedBy { it.name }?.forEach { f ->
                 zip.putNextEntry(ZipEntry("$PHOTOS/${f.name}"))
                 f.inputStream().use { it.copyTo(zip) }
                 zip.closeEntry()

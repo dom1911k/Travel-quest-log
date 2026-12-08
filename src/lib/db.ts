@@ -4,6 +4,8 @@ import { addDays, dayKey, mergeQuests, tripFromSeed, type Category, type Quest, 
 import type { Omiyage } from './journal';
 import { addPhotos, makeCover, migrateQuest, nextStar, type Moment } from './album';
 import type { Backup } from './backup';
+import { unreferenced } from './photoPaths';
+import { deletePhotoFiles } from './files';
 
 /** One guard day's own record: the habit strip and the day's one thing. */
 export interface DayRecord {
@@ -114,13 +116,13 @@ export async function markDone(id: string, note?: string, photos: string[] = [])
     note: note?.trim() || undefined,
     photos: photos.length ? photos : undefined,
   });
-  if (old?.photos) await unstarGone(old.photos.filter((p) => !photos.includes(p)));
+  if (old?.photos) await removedPhotos(old.photos.filter((p) => !photos.includes(p)));
 }
 
 export async function setQuestPhotos(id: string, photos: string[]) {
   const old = await db.quests.get(id);
   await db.quests.update(id, { photos: photos.length ? photos : undefined });
-  if (old?.photos) await unstarGone(old.photos.filter((p) => !photos.includes(p)));
+  if (old?.photos) await removedPhotos(old.photos.filter((p) => !photos.includes(p)));
 }
 
 export const addQuestPhotos = async (id: string, more: string[]) => {
@@ -139,14 +141,34 @@ export async function saveMoment(m: Omit<Moment, 'id'> & { id?: string }): Promi
   const id = m.id ?? `mo-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
   const old = m.id ? await db.moments.get(m.id) : undefined;
   await db.moments.put({ ...m, id, text: m.text?.trim() || undefined });
-  if (old) await unstarGone(old.photos.filter((p) => !m.photos.includes(p)));
+  if (old) await removedPhotos(old.photos.filter((p) => !m.photos.includes(p)));
   return id;
 }
 
 export async function deleteMoment(id: string) {
   const old = await db.moments.get(id);
   await db.moments.delete(id);
-  if (old) await unstarGone(old.photos);
+  if (old) await removedPhotos(old.photos);
+}
+
+// ---- Photo files ----
+
+/** How long a removed photo's file is kept, so an undo can still bring it back. */
+export const UNDO_MS = 6000;
+
+/**
+ * Photos taken out of a quest or moment: no longer the photo of the day, and their files (app
+ * copy and thumbnail, never the gallery original) are deleted once nothing shows them.
+ */
+async function removedPhotos(paths: string[], delay = UNDO_MS) {
+  if (!paths.length) return;
+  await unstarGone(paths);
+  const run = async () => {
+    const [quests, moments, days] = await Promise.all([db.quests.toArray(), db.moments.toArray(), db.days.toArray()]);
+    await deletePhotoFiles(unreferenced(paths, { quests, moments, days }));
+  };
+  if (delay) setTimeout(() => void run().catch(() => undefined), delay);
+  else await run();
 }
 
 // ---- Photo of the day ----
@@ -191,7 +213,11 @@ export async function quickAdd(o: { title: string; category: Category; city: str
   return id;
 }
 
-export const deleteQuest = (id: string) => db.quests.delete(id);
+export async function deleteQuest(id: string) {
+  const old = await db.quests.get(id);
+  await db.quests.delete(id);
+  if (old) await removedPhotos([...(old.photos ?? []), ...(old.photo ? [old.photo] : [])]);
+}
 
 // ---- Omiyage ----
 

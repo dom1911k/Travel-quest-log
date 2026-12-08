@@ -6,6 +6,7 @@ import io.github.dom1911k.japanquest.guard.ChangeRules.Pending
 import io.github.dom1911k.japanquest.guard.ChangeRules.Rules
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertFalse
 import org.junit.Test
 
 class ChangeRulesTest {
@@ -143,5 +144,14 @@ class ChangeRulesTest {
         assertEquals(23 * 60 + 30, ChangeRules.target(kept, pending).latestStartMin)
         // Asking for an earlier time again drops the waiting later one.
         assertTrue(ChangeRules.reconcile(pending, base, emptyList(), 10, id).isEmpty())
+    }
+
+    @Test
+    fun theLatestStartHasToComeAfterTheEveningStart() {
+        assertTrue(ChangeRules.windowValid(18 * 60, 22 * 60 + 30))
+        assertTrue(ChangeRules.windowValid(18 * 60, 30)) // 00:30 is later in the guard day
+        assertFalse(ChangeRules.windowValid(22 * 60, 21 * 60))
+        assertFalse(ChangeRules.windowValid(18 * 60, 18 * 60))
+        assertFalse(ChangeRules.windowValid(18 * 60, 5 * 60)) // 05:00 is the start of the next guard day
     }
 }

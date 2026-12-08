@@ -27,6 +27,8 @@ import { QuestScreen } from './screens/QuestScreen';
 import { GiveMeADayScreen } from './screens/GiveMeADayScreen';
 import { CityScreen } from './screens/CityScreen';
 import { closeTopSheet } from './components/Sheet';
+import { ErrorBoundary } from './components/ErrorBoundary';
+import { runStartup } from './lib/startup';
 
 export type Tab = 'today' | 'quests' | 'album' | 'omiyage';
 export type Page =
@@ -87,6 +89,9 @@ function restoreScroll(y: number) {
 export function App() {
   const [tab, setTab] = useState<Tab>('today');
   const [stack, setStack] = useState<Entry[]>([]);
+  // Bumped by "Back to Today" on a crashed screen, so even a crashed Today starts fresh.
+  const [fresh, setFresh] = useState(0);
+  useEffect(() => runStartup(), []);
   useReminderMirror();
   useEveningPalette();
   const top = stack[stack.length - 1];
@@ -193,9 +198,22 @@ export function App() {
 
   return (
     <div className="min-h-full">
-      <main key={`${tab}/${stack.length}/${page ?? ''}/${params.id ?? ''}`}>{content}</main>
+      <main key={`${tab}/${stack.length}/${page ?? ''}/${params.id ?? ''}/${fresh}`}>
+        <ErrorBoundary
+          screen={page ?? tab}
+          onHome={() => {
+            setStack([]);
+            setTab('today');
+            setFresh((n) => n + 1);
+          }}
+        >
+          {content}
+        </ErrorBoundary>
+      </main>
       <Toasts />
-      <PhotoViewerHost />
+      <ErrorBoundary key={`viewer/${fresh}`} screen="viewer" onHome={() => setFresh((n) => n + 1)}>
+        <PhotoViewerHost />
+      </ErrorBoundary>
       <nav className="pb-safe fixed inset-x-0 bottom-0 border-t border-line bg-paper/95 backdrop-blur">
         <div className="mx-auto flex max-w-xl">
           {TABS.map(({ id, label, Icon }) => {
