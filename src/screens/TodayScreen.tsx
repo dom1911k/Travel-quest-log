@@ -6,6 +6,8 @@ import { UpdateNotice } from '../components/Updates';
 import { WindowCard } from '../components/GuardCard';
 import { HabitStrip } from '../components/HabitStrip';
 import { ThisEvening } from '../components/ThisEvening';
+import { TripEndCard } from '../components/TripEndCard';
+import { BackHome } from './BackHome';
 import { QuestCard } from '../components/QuestCard';
 import { DoneSheet } from '../components/DoneSheet';
 import { QuickAddSheet } from '../components/QuickAddSheet';
@@ -40,6 +42,7 @@ export function TodayScreen({ nav }: { nav: Nav }) {
 
   if (!t) return <Screen title="Today"><Skeleton blocks={['h-32', 'h-24', 'h-20']} /></Screen>;
   const { today, tomorrow } = t;
+  if (state?.ended) return <BackHome nav={nav} info={today} rec={rec} rows={todos?.rows ?? []} guard={state} />;
   const thing = quests?.find((q) => q.id === rec?.questId);
   const tomorrowThing = quests?.find((q) => q.id === tomorrowRec?.questId);
   const hour = new Date(now).getHours();
@@ -181,6 +184,8 @@ export function TodayScreen({ nav }: { nav: Nav }) {
           </Button>
         </Card>
       )}
+
+      {state?.endEligible && <TripEndCard onEnded={() => void refresh()} />}
 
       {order.map((k) => (
         <Fragment key={k}>{sections[k]}</Fragment>

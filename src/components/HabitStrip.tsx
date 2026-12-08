@@ -117,6 +117,7 @@ export function HabitStrip({
   nav,
   rows,
   hide = [],
+  noSit = false,
 }: {
   info: DayInfo;
   rec?: DayRecord;
@@ -126,14 +127,18 @@ export function HabitStrip({
   rows: TodoRow[];
   /** Shown elsewhere right now (the journal in "This evening"). */
   hide?: string[];
+  /** After the trip: the to-dos without the guard's sit. */
+  noSit?: boolean;
 }) {
   const sit = guard?.sit;
   const timer = guard?.timer;
   const today = rows.filter((r) => r.state.onStrip && !hide.includes(r.todo.id));
   const later = rows.filter((r) => !r.state.onStrip);
+  if (noSit && !rows.length) return null;
 
   return (
     <Card className="divide-y divide-line py-1">
+      {!noSit && (
       <button className="flex min-h-14 w-full items-center gap-3 text-left" onClick={() => !sit?.sat && nav.open('sit')}>
         <Mark on={!!sit?.sat} />
         <span className="min-w-0 flex-1">
@@ -154,6 +159,7 @@ export function HabitStrip({
           </span>
         )}
       </button>
+      )}
 
       {today.map((r) => (
         <TodoRowView key={r.todo.id} row={r} info={info} rec={rec} />

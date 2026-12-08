@@ -22,7 +22,8 @@ Quest data and the itinerary live in [`seed-quests.json`](seed-quests.json).
 | Round 3 · A | Stability: rescued camera shots, thumbnails, error screens, daily backup, smaller fixes | ✅ |
 | Round 3 · B | Photo quests that fit naturally: on the way, keep an eye out, quick done, collections from anywhere | ✅ |
 | Round 3 · C | Polish: in-app confirmations, Undo, Today by time of day, album landing and sticky chapters, viewer gestures, skeletons, big fonts | ✅ |
-| Round 4 · A | Your own to-dos, each with its own rhythm and reminder | ✅ this build |
+| Round 4 · A | Your own to-dos, each with its own rhythm and reminder | ✅ |
+| Round 4 · B | Ending the trip: end the guard on the last day, Back home with the trip book and a checklist | ✅ this build |
 
 ---
 
@@ -295,6 +296,25 @@ The habit strip is now yours: **Settings → To-dos**.
 - Your old habits became the first three to-dos ("Moved 15 min", "1 journal page" with its photo,
   "Laptop stayed packed" on days off), with every past tick kept. Older backups restore the same
   way.
+
+## Round 4, part B: ending the trip
+
+- **Trip end date:** the last itinerary day (Mon 11 Jan 2027), set once when this version first
+  opens, and shown at the bottom of **Guard rules**. A later date applies at once; an earlier one
+  waits 24 hours like any looser rule. (The first time it's set counts as earlier than "no end",
+  so with the guard on it appears a day after updating, well before the trip ends.)
+- **From 04:00 on that day** (the phone's time zone) a calm card on Today and on the block screen
+  asks **"End the guard?"**. **End the guard now** works at once: blocking stops, the guard lets go
+  of Settings and device admin, the daily guard logic stops, and every log stays. If you leave
+  it, the guard keeps running. A small notification that morning says so: "Trip's over. You can
+  end the guard whenever you're ready."
+- **Back home:** once ended, Today becomes a quiet home screen: days, quests, photos, baths and
+  days with a sit; a big **Trip book** button; the **Album**; and a checklist (tick or dismiss):
+  ScreenZen back on, the trip book, the zip export, and what an uninstall takes with it (the app's
+  own copies) and leaves (camera originals in Pictures/Japan Quest, backups in Documents/Japan
+  Quest). Quests and to-dos stay as they are, the to-dos without the sit.
+- Right after ending, the app asks once whether to keep the to-dos' own reminders.
+- **Settings → Restart guard** clears the end and goes through the normal setup again.
 
 ## Testing on the Pixel
 

@@ -139,7 +139,7 @@ class GuardPlugin : Plugin() {
     @PluginMethod
     fun getRules(call: PluginCall) = background(call) { rulesJson(Changes.view(ctx)) }
 
-    /** Any of blocked, meditation, domains, eveningStartMin, windowMinutes, windowLatestStartMin, sitThresholdMin, profile. */
+    /** Any of blocked, meditation, domains, eveningStartMin, windowMinutes, windowLatestStartMin, sitThresholdMin, profile, tripEnd. */
     @PluginMethod
     fun setRules(call: PluginCall) = background(call) {
         val d = call.data
@@ -156,6 +156,9 @@ class GuardPlugin : Plugin() {
                 latestStartMin = int("windowLatestStartMin")?.coerceIn(0, 24 * 60 - 1) ?: t.latestStartMin,
                 sitThresholdMin = int("sitThresholdMin")?.coerceIn(1, 120) ?: t.sitThresholdMin,
                 profile = d.optString("profile").takeIf { it == ChangeRules.PHONE || it == ChangeRules.STRICT } ?: t.profile,
+                tripEnd = if (d.has("tripEnd")) d.optString("tripEnd").trim().also {
+                    require(it.isEmpty() || Regex("\\d{4}-\\d{2}-\\d{2}").matches(it)) { "The trip end has to be a date." }
+                } else t.tripEnd,
             ).also {
                 val touchesWindow = d.has("eveningStartMin") || d.has("windowLatestStartMin")
                 if (touchesWindow && !ChangeRules.windowValid(it.eveningStartMin, it.latestStartMin)) {
@@ -164,8 +167,24 @@ class GuardPlugin : Plugin() {
             }
         }
         if (d.has("profile")) GuardPrefs(ctx).profileChosen = true
+        if (d.has("tripEnd")) TripEnd.schedule(ctx)
         val newIds = v.pending.map { it.id }.toSet() - before.pending.map { it.id }.toSet()
         rulesJson(v).put("delayed", JSONArray(v.pending.filter { it.id in newIds }.map { Changes.toJson(it) }))
+    }
+
+    /** "End the guard now": from 04:00 on the trip's last day, at once. */
+    @PluginMethod
+    fun endGuard(call: PluginCall) = background(call) {
+        if (!Changes.endTrip(ctx)) throw IllegalStateException("The trip isn't over yet.")
+        rulesJson(Changes.view(ctx))
+    }
+
+    /** Guard again after the trip (at home): no trip end, and setup runs again. */
+    @PluginMethod
+    fun restartGuard(call: PluginCall) = background(call) {
+        val v = Changes.restart(ctx)
+        TripEnd.schedule(ctx)
+        rulesJson(v)
     }
 
     @PluginMethod
@@ -227,6 +246,9 @@ class GuardPlugin : Plugin() {
             .put("pending", JSONArray(v.pending.map { Changes.toJson(it) }))
             .put("protected", v.protected)
             .put("released", p.released)
+            .put("ended", p.ended)
+            .put("endedAt", p.endedAt)
+            .put("endEligible", TripEnd.eligible(v.current.tripEnd, System.currentTimeMillis(), java.time.ZoneId.systemDefault()))
             .put("profileChosen", p.profileChosen)
             .put("instead", GuardPrefs.insteadJson(p.instead))
             .put("meditationIsDefault", p.meditationIsDefault)
@@ -293,6 +315,9 @@ class GuardPlugin : Plugin() {
             .put("timer", timerJson())
             .put("guardOn", accessibilityEnabled(ctx))
             .put("profile", p.profile)
+            .put("ended", p.ended)
+            .put("tripEnd", p.tripEnd)
+            .put("endEligible", TripEnd.eligible(p.tripEnd, System.currentTimeMillis(), java.time.ZoneId.systemDefault()))
     }
 
     // ---- Sit timer ----

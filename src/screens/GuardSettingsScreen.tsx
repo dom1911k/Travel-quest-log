@@ -5,9 +5,9 @@ import { DelayedNotice, PendingList } from '../components/PendingList';
 import { Button, Card, Screen, Skeleton } from '../components/ui';
 import { Sheet } from '../components/Sheet';
 import { AppPicker } from '../components/AppPicker';
-import { Guard, type InstalledApp, type InsteadItem, type PendingChange, type Profile } from '../lib/guard';
+import { Guard, type InstalledApp, type InsteadItem, type PendingChange, type Profile, type RulesState } from '../lib/guard';
 import { hhmm, parseHhmm } from '../lib/format';
-import { windowValid } from '../lib/pending';
+import { tripDate, windowValid } from '../lib/pending';
 import { useAppLabels, useRules } from '../lib/useRules';
 import { ask } from '../components/Confirm';
 
@@ -105,7 +105,7 @@ export function GuardSettingsScreen({ nav }: { nav: Nav }) {
       onBack={nav.back}
     >
       <DelayedNotice delayed={delayed} />
-      <PendingList r={r} setR={setR} kinds={['EVENING_START', 'WINDOW_MINUTES', 'LATEST_START', 'SIT_THRESHOLD', 'PROFILE']} />
+      <PendingList r={r} setR={setR} kinds={['EVENING_START', 'WINDOW_MINUTES', 'LATEST_START', 'SIT_THRESHOLD', 'PROFILE', 'TRIP_END']} />
 
       <Card>
         <h3 className="text-[17px]">This device</h3>
@@ -238,6 +238,8 @@ export function GuardSettingsScreen({ nav }: { nav: Nav }) {
         </div>
       </Card>
 
+      <TripEndRow r={r} setR={setR} onDelayed={setDelayed} />
+
       {linking !== null && s.instead[linking] && (
         <Sheet title={`“${s.instead[linking].text}” opens…`} onClose={() => setLinking(null)}>
           {s.instead[linking].pkg && (
@@ -273,5 +275,57 @@ export function GuardSettingsScreen({ nav }: { nav: Nav }) {
         </Button>
       </div>
     </Screen>
+  );
+}
+
+/** The day the guard can be ended at once. Saved on its own: later at once, earlier after 24 hours. */
+function TripEndRow({ r, setR, onDelayed }: { r: RulesState; setR: (r: RulesState) => void; onDelayed: (d: PendingChange[]) => void }) {
+  const [day, setDay] = useState(r.rules.tripEnd);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => setDay(r.rules.tripEnd), [r.rules.tripEnd]);
+  const now = r.current.tripEnd;
+  const valid = /^\d{4}-\d{2}-\d{2}$/.test(day);
+  const set = async () => {
+    setError(null);
+    try {
+      const res = await Guard.setRules({ tripEnd: day });
+      setR(res);
+      if (res.delayed?.length) {
+        onDelayed(res.delayed);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  };
+  return (
+    <Card>
+      <h3 className="text-[17px]">Trip ends</h3>
+      <p className="mt-0.5 text-[15px] text-ink-soft">
+        {r.ended
+          ? 'The guard was ended after the trip.'
+          : now
+            ? `From 04:00 on ${tripDate(now)}, Today and the block screen offer to end the guard at once.`
+            : 'No end date: the guard keeps running until you release it.'}
+      </p>
+      {!r.ended && (
+        <>
+          <div className="mt-3 flex gap-2">
+            <input
+              type="date"
+              aria-label="Trip end date"
+              value={day}
+              onChange={(e) => setDay(e.target.value)}
+              className="min-h-12 min-w-0 flex-1 rounded-xl border border-line bg-white px-3 text-[17px] tabular-nums outline-none focus:border-indigo/50"
+            />
+            <Button kind="outline" disabled={!valid || day === r.rules.tripEnd} onClick={() => void set()}>
+              Set
+            </Button>
+          </div>
+          <p className="mt-2 text-[14px] text-ink-soft">A later date applies at once. An earlier one waits 24 hours.</p>
+          {error && <p className="mt-1 text-[14px] text-beni">{error}</p>}
+        </>
+      )}
+    </Card>
   );
 }

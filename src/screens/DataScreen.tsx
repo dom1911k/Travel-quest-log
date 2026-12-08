@@ -2,41 +2,22 @@ import { useEffect, useState } from 'react';
 import { BookOpenText, FileDown, FileUp, FolderOpen, Images, ShieldCheck } from 'lucide-react';
 import type { Nav } from '../App';
 import { Button, Card, Screen } from '../components/ui';
-import { exportWeb, importWeb } from '../lib/db';
-import { backupName, parseBackup, type Backup } from '../lib/backup';
+import { importWeb } from '../lib/db';
+import { parseBackup } from '../lib/backup';
 import { Guard, isNative, type BackupInfo } from '../lib/guard';
 import { autoBackup, whenText } from '../lib/autoBackup';
-import { bookFonts, bookHtml } from '../lib/tripbook';
+import { useDataActions } from '../lib/useTripBook';
 import { useAlbum } from '../lib/useAlbum';
 import { ask } from '../components/Confirm';
 
 export function DataScreen({ nav }: { nav: Nav }) {
-  const [busy, setBusy] = useState<string | null>(null);
-  const [msg, setMsg] = useState<string | null>(null);
   const [backups, setBackups] = useState<BackupInfo | null>(null);
   const album = useAlbum();
+  const { busy, setBusy, msg, setMsg, tripBook, exportZip } = useDataActions(album);
 
   useEffect(() => {
     void Guard.getBackups().then(setBackups).catch(() => undefined);
   }, []);
-
-  const tripBook = async () => {
-    if (!album) return;
-    setBusy('Laying out the trip book…');
-    setMsg(null);
-    const sub = Guard.addListener('tripBookProgress', ({ done, total }) => setBusy(`Preparing the photos… ${done} / ${total}`));
-    try {
-      // Let the busy line paint before the layout work starts.
-      await new Promise((r) => setTimeout(r, 30));
-      const b = bookHtml(album, await bookFonts());
-      await Guard.openTripBook(b);
-    } catch (e) {
-      setMsg(`The trip book didn't open: ${e instanceof Error ? e.message : String(e)}`);
-    } finally {
-      void sub.then((x) => x.remove());
-      setBusy(null);
-    }
-  };
 
   const backupNow = async () => {
     setBusy('Backing up…');
@@ -52,20 +33,7 @@ export function DataScreen({ nav }: { nav: Nav }) {
     }
   };
 
-  const doExport = async (zip: boolean) => {
-    setBusy(zip ? 'Packing the photos…' : 'Exporting…');
-    setMsg(null);
-    try {
-      const [web, native, status] = await Promise.all([exportWeb(), Guard.exportNative(), Guard.getStatus()]);
-      const b: Backup = { app: 'japan-quest', format: 1, exportedAt: Date.now(), appVersion: status.version, web, native };
-      const r = await Guard.shareExport({ name: backupName(new Date(), zip), text: JSON.stringify(b), zip });
-      setMsg(`Ready (${(r.bytes / 1024 / 1024).toFixed(1)} MB). Save it to Drive or Files, or send it to yourself.`);
-    } catch (e) {
-      setMsg(`Export failed: ${e instanceof Error ? e.message : String(e)}`);
-    } finally {
-      setBusy(null);
-    }
-  };
+  const doExport = (zip: boolean) => exportZip(zip);
 
   const doImport = async (backupsFolder = false) => {
     setMsg(null);

@@ -159,9 +159,11 @@ export interface Rules {
   windowLatestStartMin: number;
   sitThresholdMin: number;
   profile: Profile;
+  /** "YYYY-MM-DD": from 04:00 that day the guard can be ended at once. Empty: no end. */
+  tripEnd: string;
 }
 
-export type PendingKind = 'UNBLOCK' | 'ADD_MEDITATION' | 'ADD_DOMAIN' | 'EVENING_START' | 'WINDOW_MINUTES' | 'LATEST_START' | 'SIT_THRESHOLD' | 'PROFILE' | 'RELEASE';
+export type PendingKind = 'UNBLOCK' | 'ADD_MEDITATION' | 'ADD_DOMAIN' | 'EVENING_START' | 'WINDOW_MINUTES' | 'LATEST_START' | 'SIT_THRESHOLD' | 'PROFILE' | 'RELEASE' | 'TRIP_END';
 
 export interface PendingChange {
   id: string;
@@ -181,6 +183,11 @@ export interface RulesState {
   /** Delays apply (the guard is on and not released). */
   protected: boolean;
   released: boolean;
+  /** The guard was ended after the trip. */
+  ended: boolean;
+  endedAt: number;
+  /** From 04:00 on the trip's last day: it can be ended now. */
+  endEligible: boolean;
   profileChosen: boolean;
   instead: InsteadItem[];
   meditationIsDefault: boolean;
@@ -205,6 +212,9 @@ export interface GuardState {
   timer: TimerState;
   guardOn: boolean;
   profile: Profile;
+  ended: boolean;
+  tripEnd: string;
+  endEligible: boolean;
 }
 
 export type LogEntry = { t: number; day: string; tz: string } & (
@@ -212,7 +222,7 @@ export type LogEntry = { t: number; day: string; tz: string } & (
   | { type: 'window'; minutes: number }
   | { type: 'pass'; outcome: 'granted' | 'cancelled'; pkg: string; app: string; reason: string; waitMs: number; waitedMs?: number }
   | { type: 'timer_stopped'; minutes: number; sat_ms: number }
-  | { type: 'protection'; what: 'release_started' | 'released' | 'armed' }
+  | { type: 'protection'; what: 'release_started' | 'released' | 'armed' | 'trip_ended' | 'restarted' }
 );
 
 /** The guard's part of an export (opaque to the web side). */
@@ -254,6 +264,10 @@ interface GuardPlugin {
   setRules(o: Partial<Rules>): Promise<RulesState>;
   cancelPending(o: { id: string }): Promise<RulesState>;
   releaseGuard(): Promise<RulesState>;
+  /** From 04:00 on the trip's last day: ends the guard at once. */
+  endGuard(): Promise<RulesState>;
+  /** After the trip: guarded again, with no trip end. */
+  restartGuard(): Promise<RulesState>;
   armGuard(): Promise<RulesState>;
   setInstead(o: { instead: InsteadItem[] }): Promise<RulesState>;
   takePhoto(): Promise<{ cancelled?: boolean; path?: string; takenAt?: number; gallery?: boolean }>;
@@ -336,6 +350,16 @@ const webStub: GuardPlugin = {
     return stubRules();
   },
   async armGuard() {
+    return stubRules();
+  },
+  async endGuard() {
+    if (!stubEligible()) throw new Error('The trip isn’t over yet.');
+    stub.ended = true;
+    return stubRules();
+  },
+  async restartGuard() {
+    stub.ended = false;
+    stub.rules = { ...stub.rules, tripEnd: '' };
     return stubRules();
   },
   async setInstead({ instead }) {
@@ -471,7 +495,9 @@ const stub = {
     windowLatestStartMin: 22 * 60 + 30,
     sitThresholdMin: 15,
     profile: 'phone',
+    tripEnd: '',
   } as Rules,
+  ended: false,
   pending: [] as PendingChange[],
   reminder: { on: true, minute: 21 * 60, notificationsAllowed: true } as ReminderSettings,
   backups: [] as BackupInfo['files'],
@@ -484,7 +510,10 @@ function stubRules(): RulesState {
     current: { ...stub.rules },
     pending: [...stub.pending],
     protected: true,
-    released: false,
+    released: stub.ended,
+    ended: stub.ended,
+    endedAt: 0,
+    endEligible: stubEligible(),
     profileChosen: true,
     instead: [...stub.instead],
     meditationIsDefault: true,
@@ -512,7 +541,17 @@ function stubState(): GuardState {
     timer: { running: timerRunning, endsAt: timerRunning ? stub.timerEndsAt : 0, minutes: stub.timerMinutes },
     guardOn: false,
     profile: stub.rules.profile,
+    ended: stub.ended,
+    tripEnd: stub.rules.tripEnd,
+    endEligible: stubEligible(),
   };
+}
+
+/** Like the native side: from 04:00 on the trip end day. */
+function stubEligible(): boolean {
+  const d = new Date(Date.now() - 4 * 3600_000);
+  const day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  return !!stub.rules.tripEnd && day >= stub.rules.tripEnd;
 }
 
 export const Guard: GuardPlugin = isNative ? registerPlugin<GuardPlugin>('Guard') : webStub;

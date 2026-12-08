@@ -177,6 +177,8 @@ object Reminder {
     fun fire(ctx: Context) {
         try {
             runCatching { Backups.runTonight(ctx) }
+            // The trip's last day: if the morning notification didn't go out, now.
+            runCatching { TripEnd.notifyIfDue(ctx) }
             if (!on(ctx) || !NotificationManagerCompat.from(ctx).areNotificationsEnabled()) return
             val today = DayClock.dayKey(System.currentTimeMillis(), ZoneId.systemDefault())
             val text = ReminderText.build(ReminderText.parse(prefs(ctx).getString("state", null)), today) ?: return
@@ -216,10 +218,12 @@ object Reminder {
 class ReminderReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) {
         if (intent.action == TodoReminders.FIRE) return TodoReminders.fire(ctx, intent.getStringExtra(TodoReminders.EXTRA_ID) ?: "")
+        if (intent.action == TripEnd.FIRE) return TripEnd.notifyIfDue(ctx)
         if (intent.action != Reminder.FIRE) {
             // Boot, update, clock or time zone change, exact-alarm permission: every alarm again.
             Reminder.schedule(ctx)
             TodoReminders.schedule(ctx)
+            TripEnd.schedule(ctx)
             return
         }
         // The backup writes a file: off the main thread, with the receiver kept alive meanwhile.

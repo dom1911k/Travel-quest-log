@@ -33,8 +33,14 @@ export function describePending(p: PendingChange, label: (pkg: string) => string
       return p.values[0] === 'strict' ? 'Strict device' : 'Switch this device to the phone profile';
     case 'RELEASE':
       return 'Release the guard';
+    case 'TRIP_END':
+      return p.values[0] ? `Trip ends ${tripDate(p.values[0])}` : 'No trip end';
   }
 }
+
+/** "Mon 11 Jan 2027". */
+export const tripDate = (day: string) =>
+  new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(`${day}T12:00`));
 
 /** Minutes into the guard day (04:00 = 0), so 00:30 counts as later than 22:00. */
 export const guardMinute = (min: number) => (((min - 4 * 60) % 1440) + 1440) % 1440;

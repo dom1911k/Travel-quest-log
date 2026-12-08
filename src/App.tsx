@@ -31,6 +31,8 @@ import { closeTopSheet } from './components/Sheet';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { ConfirmHost } from './components/Confirm';
 import { runStartup } from './lib/startup';
+import { seedTripEnd } from './lib/tripEnd';
+import { useTrip } from './lib/useToday';
 
 export type Tab = 'today' | 'quests' | 'album' | 'omiyage';
 export type Page =
@@ -95,6 +97,10 @@ export function App() {
   // Bumped by "Back to Today" on a crashed screen, so even a crashed Today starts fresh.
   const [fresh, setFresh] = useState(0);
   useEffect(() => runStartup(), []);
+  const { trip } = useTrip();
+  useEffect(() => {
+    if (trip) void seedTripEnd(trip).catch((e) => console.error('Trip end not set', e));
+  }, [trip]);
   useReminderMirror();
   useEveningPalette();
   const top = stack[stack.length - 1];

@@ -167,7 +167,7 @@ class BlockActivity : AppCompatActivity() {
                 null
             }
             val unlocked = try {
-                p.isNotEmpty() && GuardState.unlockedUntil(app, p) > 0
+                GuardPrefs(app).ended || (p.isNotEmpty() && GuardState.unlockedUntil(app, p) > 0)
             } catch (_: Exception) {
                 false
             }
@@ -268,6 +268,11 @@ class BlockActivity : AppCompatActivity() {
         }
         content.add(text(subtitle(s, minutes), 16f, pal.inkSoft), bottom = 20)
 
+        val prefs = GuardPrefs(this)
+        if (wait == null && !prefs.ended && TripEnd.eligible(prefs.tripEnd, System.currentTimeMillis(), java.time.ZoneId.systemDefault())) {
+            content.add(tripEndCard(), bottom = 16)
+        }
+
         if (s.window.state == GuardRules.WindowState.AVAILABLE && wait == null) {
             content.add(button("Start my $minutes minutes", primary = true) { startWindow() }, bottom = 6)
             content.add(text("One window a day for all blocked apps, running from when you start it.", 13f, pal.inkFaint), bottom = 20)
@@ -291,6 +296,23 @@ class BlockActivity : AppCompatActivity() {
             GuardRules.WindowState.TOO_LATE -> "The window closes for starting at ${timeOf(s.window.latestAt)}. Tomorrow evening it's back."
             GuardRules.WindowState.STRICT -> "On this device it stays closed. That's what this device is for."
         }
+    }
+
+    /** From 04:00 on the trip's last day: end the guard here, at once. */
+    private fun tripEndCard(): View {
+        val c = card()
+        c.add(text("THE TRIP IS OVER", 12f, pal.inkFaint, bold = true).apply { letterSpacing = 0.08f }, bottom = 6)
+        c.add(text("End the guard?", 19f, pal.ink, serif = true), bottom = 4)
+        c.add(text("Blocking stops and Settings is yours again. Your logs and the album stay. No 24 hours today.", 14f, pal.inkSoft), bottom = 12)
+        c.add(button("End the guard now", primary = true) { endGuard() })
+        return c
+    }
+
+    private fun endGuard() {
+        Thread {
+            val ok = runCatching { Changes.endTrip(applicationContext) }.getOrDefault(false)
+            runOnUiThread { if (ok) openApp() else load() }
+        }.start()
     }
 
     private fun sitCard(s: Snapshot): View {

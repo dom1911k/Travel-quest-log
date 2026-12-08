@@ -157,4 +157,37 @@ object Changes {
         .put("windowLatestStartMin", r.latestStartMin)
         .put("sitThresholdMin", r.sitThresholdMin)
         .put("profile", r.profile)
+        .put("tripEnd", r.tripEnd)
+
+    /**
+     * "End the guard now", from 04:00 on the trip's last day: no 24 hours. Blocking, the Settings
+     * bounce and device admin go; the per-day guard stops; every log stays. False if it's too early.
+     */
+    fun endTrip(ctx: Context, now: Long = System.currentTimeMillis()): Boolean = synchronized(lock) {
+        val p = GuardPrefs(ctx)
+        val result = TripEnd.end(p.rules.tripEnd, p.ended, now, java.time.ZoneId.systemDefault()) ?: return@synchronized false
+        if (p.ended) return@synchronized true
+        p.ended = result.ended
+        p.endedAt = now
+        if (result.release) releaseNow(ctx)
+        write(p, result.pending)
+        GuardLog.append(ctx, "protection") { put("what", "trip_ended") }
+        GuardAccessibilityService.recheck()
+        TripEnd.clearNotice(ctx)
+        true
+    }
+
+    /** "Restart guard" (at home, later): guarded again, with no trip end. Setup runs again for the switches. */
+    fun restart(ctx: Context): View = synchronized(lock) {
+        val p = GuardPrefs(ctx)
+        p.ended = false
+        p.endedAt = 0L
+        p.released = false
+        // No end date is stricter than any date: at once.
+        p.rules = p.rules.copy(tripEnd = "")
+        write(p, read(p).filter { it.change.kind != Kind.TRIP_END })
+        GuardLog.append(ctx, "protection") { put("what", "restarted") }
+        GuardAccessibilityService.recheck()
+        view(ctx)
+    }
 }

@@ -3,15 +3,15 @@ package io.github.dom1911k.japanquest.guard
 /**
  * The 24-hour rule as pure functions. Anything that makes the guard easier to get past waits a
  * day (unblocking an app, a longer window, an earlier evening, a later latest start, a lower sit threshold, another
- * meditation app, another allowed site, leaving the strict profile, releasing the guard).
- * Anything that makes it stricter applies at once.
+ * meditation app, another allowed site, leaving the strict profile, releasing the guard, an
+ * earlier trip end). Anything that makes it stricter applies at once.
  */
 object ChangeRules {
     const val DELAY_MS = 24 * 60 * 60_000L
     const val PHONE = "phone"
     const val STRICT = "strict"
 
-    enum class Kind { UNBLOCK, ADD_MEDITATION, ADD_DOMAIN, EVENING_START, WINDOW_MINUTES, LATEST_START, SIT_THRESHOLD, PROFILE, RELEASE }
+    enum class Kind { UNBLOCK, ADD_MEDITATION, ADD_DOMAIN, EVENING_START, WINDOW_MINUTES, LATEST_START, SIT_THRESHOLD, PROFILE, RELEASE, TRIP_END }
 
     data class Change(val kind: Kind, val values: List<String> = emptyList(), val number: Int = 0)
 
@@ -27,7 +27,12 @@ object ChangeRules {
         val profile: String,
         /** The last minute the evening window can still be started. */
         val latestStartMin: Int = 22 * 60 + 30,
+        /** "YYYY-MM-DD": from 04:00 that day the guard can be ended at once. Empty: no end. */
+        val tripEnd: String = "",
     )
+
+    /** A later trip end (or none) keeps the guard longer: stricter. An earlier one, or a first date, is looser. */
+    fun tripEndStricter(current: String, next: String): Boolean = next.isEmpty() || (current.isNotEmpty() && next >= current)
 
     /** Minutes into the guard day (04:00 = 0), so 01:00 counts as later than 23:00. */
     fun guardMinute(min: Int): Int = ((min - DayClock.RESET_HOUR * 60) % (24 * 60) + 24 * 60) % (24 * 60)
@@ -61,6 +66,10 @@ object ChangeRules {
             delayed += Change(Kind.PROFILE, listOf(next.profile))
             current.profile
         }
+        val tripEnd = if (next.tripEnd == current.tripEnd || tripEndStricter(current.tripEnd, next.tripEnd)) next.tripEnd else {
+            delayed += Change(Kind.TRIP_END, listOf(next.tripEnd))
+            current.tripEnd
+        }
         val now = Rules(
             blocked = current.blocked + next.blocked,
             meditation = current.meditation intersect next.meditation,
@@ -70,6 +79,7 @@ object ChangeRules {
             sitThresholdMin = threshold,
             profile = profile,
             latestStartMin = latest,
+            tripEnd = tripEnd,
         )
         return now to delayed
     }
@@ -84,6 +94,7 @@ object ChangeRules {
         Kind.SIT_THRESHOLD -> r.copy(sitThresholdMin = c.number)
         Kind.PROFILE -> r.copy(profile = c.values.firstOrNull() ?: r.profile)
         Kind.RELEASE -> r
+        Kind.TRIP_END -> r.copy(tripEnd = c.values.firstOrNull() ?: r.tripEnd)
     }
 
     /** The rules once everything that's waiting has gone through: what the settings screens show. */
@@ -111,6 +122,7 @@ object ChangeRules {
                 Kind.SIT_THRESHOLD -> next.sitThresholdMin == c.number
                 Kind.PROFILE -> next.profile == c.values.firstOrNull()
                 Kind.RELEASE -> true
+                Kind.TRIP_END -> next.tripEnd == c.values.firstOrNull()
             }
             if (still) p.copy(change = c.copy(values = values)) else null
         }

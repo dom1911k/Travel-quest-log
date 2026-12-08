@@ -22,7 +22,7 @@ export function describeEntry(e: LogEntry): { title: string; detail?: string } {
       return { title: 'Timer ended early', detail: `${Math.floor(e.sat_ms / 60_000)} of ${e.minutes} min` };
     case 'protection':
       return {
-        title: { release_started: 'Release started (24 hours)', released: 'Guard released', armed: 'Guarding again' }[e.what] ?? e.what,
+        title: { release_started: 'Release started (24 hours)', released: 'Guard released', armed: 'Guarding again', trip_ended: 'Guard ended after the trip', restarted: 'Guard restarted' }[e.what] ?? e.what,
       };
     default:
       return { title: (e as { type: string }).type };

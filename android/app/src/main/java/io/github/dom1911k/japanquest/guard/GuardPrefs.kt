@@ -86,6 +86,27 @@ class GuardPrefs(ctx: Context) {
         set(v) = prefs.edit().putStringSet("allowed_domains", v.toSet()).apply()
 
     /** After "Release the guard" ran its 24 hours: no Settings bounce, no device admin, no delays. */
+    /** The trip's last day ("YYYY-MM-DD"), a guard rule. Empty: no end. */
+    var tripEnd: String
+        get() = prefs.getString("trip_end", "") ?: ""
+        set(v) = prefs.edit().putString("trip_end", v).apply()
+
+    /** The guard was ended after the trip: nothing is blocked or guarded any more. Logs stay. */
+    var ended: Boolean
+        get() = prefs.getBoolean("ended", false)
+        set(v) {
+            prefs.edit().putBoolean("ended", v).commit()
+        }
+
+    var endedAt: Long
+        get() = prefs.getLong("ended_at", 0L)
+        set(v) = prefs.edit().putLong("ended_at", v).apply()
+
+    /** The trip end the "trip's over" notification was posted for. */
+    var endNoticeFor: String
+        get() = prefs.getString("end_notice_for", "") ?: ""
+        set(v) = prefs.edit().putString("end_notice_for", v).apply()
+
     var released: Boolean
         get() = prefs.getBoolean("released", false)
         set(v) = prefs.edit().putBoolean("released", v).apply()
@@ -98,7 +119,7 @@ class GuardPrefs(ctx: Context) {
         }
 
     var rules: ChangeRules.Rules
-        get() = ChangeRules.Rules(blocked, meditationPackages, allowedDomains, eveningStartMin, windowMinutes, sitThresholdMin, profile, windowLatestStartMin)
+        get() = ChangeRules.Rules(blocked, meditationPackages, allowedDomains, eveningStartMin, windowMinutes, sitThresholdMin, profile, windowLatestStartMin, tripEnd)
         set(r) {
             if (r.blocked != blocked) blocked = r.blocked
             if (r.meditation != meditationPackages) meditationPackages = r.meditation
@@ -108,6 +129,7 @@ class GuardPrefs(ctx: Context) {
             if (r.sitThresholdMin != sitThresholdMin) sitThresholdMin = r.sitThresholdMin
             if (r.profile != profile) profile = r.profile
             if (r.latestStartMin != windowLatestStartMin) windowLatestStartMin = r.latestStartMin
+            if (r.tripEnd != tripEnd) tripEnd = r.tripEnd
         }
 
     /** Every setting and state value, for export. */

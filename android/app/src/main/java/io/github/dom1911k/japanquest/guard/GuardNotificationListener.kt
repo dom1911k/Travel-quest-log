@@ -168,7 +168,7 @@ class GuardNotificationListener : NotificationListenerService() {
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
-        if (sbn == null) return
+        if (sbn == null || GuardPrefs(this).ended) return
         if (sbn.packageName !in GuardPrefs(this).meditationPackages) return
         logNotif(sbn, "posted")
     }

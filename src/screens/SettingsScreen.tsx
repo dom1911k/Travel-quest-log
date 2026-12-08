@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Activity, Ban, BellRing, ChevronRight, ListChecks, FileUp, Flower2, Globe, HardDriveDownload, LockKeyhole, MapPinned, NotebookText, ShieldCheck, SlidersHorizontal } from 'lucide-react';
+import { Activity, Ban, RotateCcw, BellRing, ChevronRight, ListChecks, FileUp, Flower2, Globe, HardDriveDownload, LockKeyhole, MapPinned, NotebookText, ShieldCheck, SlidersHorizontal } from 'lucide-react';
 import type { Nav } from '../App';
 import { RowButton, Screen, SectionTitle } from '../components/ui';
 import { UpdateCard } from '../components/Updates';
@@ -11,6 +11,7 @@ import { db, importSeed } from '../lib/db';
 import { cityName, type Seed } from '../lib/trip';
 import { useToday } from '../lib/useToday';
 import { waitLeft } from '../lib/pending';
+import { ask } from '../components/Confirm';
 import { useRules } from '../lib/useRules';
 
 /** One evening notification with what's still open. Instant, not a guard rule. */
@@ -114,62 +115,98 @@ export function SettingsScreen({ nav }: { nav: Nav }) {
         ? `Releasing in ${waitLeft(release.dueAt, Date.now())}`
         : `${r.protected ? 'On' : 'Starts once Accessibility is on'}${waiting ? ` · ${waiting} change${waiting > 1 ? 's' : ''} waiting` : ''}`;
 
+  const restart = async () => {
+    const ok = await ask({
+      title: 'Restart the guard?',
+      text: 'Setup runs again: Accessibility, device admin and your rules, with the 24-hour wait for anything looser. There is no trip end date until you set one.',
+      action: 'Restart',
+    });
+    if (!ok) return;
+    await Guard.restartGuard();
+    nav.open('setup');
+  };
+
   return (
     <Screen title="Settings" onBack={nav.back}>
       <SectionTitle>Guard</SectionTitle>
-      <RowButton onClick={() => nav.open('setup')}>
-        <ShieldCheck size={22} className="text-indigo" />
-        <span className="flex-1 text-[16px] font-semibold">Guard setup</span>
-        <ChevronRight size={20} className="text-ink-faint" />
-      </RowButton>
-      <RowButton onClick={() => nav.open('blockedApps')}>
-        <Ban size={22} className="text-indigo" />
-        <span className="min-w-0 flex-1">
-          <span className="block text-[16px] font-semibold">Blocked apps</span>
-          <span className="block truncate text-[14px] text-ink-soft">{blocked || '…'}</span>
-        </span>
-        <ChevronRight size={20} className="text-ink-faint" />
-      </RowButton>
-      <RowButton onClick={() => nav.open('guardSettings')}>
-        <SlidersHorizontal size={22} className="text-indigo" />
-        <span className="flex-1">
-          <span className="block text-[16px] font-semibold">Guard rules</span>
-          <span className="block text-[14px] text-ink-soft">{rules || '…'}</span>
-        </span>
-        <ChevronRight size={20} className="text-ink-faint" />
-      </RowButton>
-      <RowButton onClick={() => nav.open('sites')}>
-        <Globe size={22} className="text-indigo" />
-        <span className="min-w-0 flex-1">
-          <span className="block text-[16px] font-semibold">Allowed sites</span>
-          <span className="block truncate text-[14px] text-ink-soft">{r ? r.rules.domains.join(', ') || 'None' : '…'} · in their own screen</span>
-        </span>
-        <ChevronRight size={20} className="text-ink-faint" />
-      </RowButton>
-      <RowButton onClick={() => nav.open('protection')}>
-        <LockKeyhole size={22} className="text-indigo" />
-        <span className="flex-1">
-          <span className="block text-[16px] font-semibold">Escape protection</span>
-          <span className="block text-[14px] text-ink-soft">{protection}</span>
-        </span>
-        <ChevronRight size={20} className="text-ink-faint" />
-      </RowButton>
-      <RowButton onClick={() => nav.open('guardLog')}>
-        <NotebookText size={22} className="text-indigo" />
-        <span className="flex-1">
-          <span className="block text-[16px] font-semibold">Guard log</span>
-          <span className="block text-[14px] text-ink-soft">Sits, windows and passes</span>
-        </span>
-        <ChevronRight size={20} className="text-ink-faint" />
-      </RowButton>
-      <RowButton onClick={() => nav.open('meditationApps')}>
-        <Flower2 size={22} className="text-indigo" />
-        <span className="flex-1">
-          <span className="block text-[16px] font-semibold">Meditation apps</span>
-          <span className="block text-[14px] text-ink-soft">{med || '…'}</span>
-        </span>
-        <ChevronRight size={20} className="text-ink-faint" />
-      </RowButton>
+      {r?.ended ? (
+        <>
+          <RowButton onClick={() => void restart()}>
+            <RotateCcw size={22} className="text-indigo" />
+            <span className="flex-1">
+              <span className="block text-[16px] font-semibold">Restart guard</span>
+              <span className="block text-[14px] text-ink-soft">
+                Ended{r.endedAt ? ` on ${new Date(r.endedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' })}` : ''}. Restarting goes through setup again.
+              </span>
+            </span>
+            <ChevronRight size={20} className="text-ink-faint" />
+          </RowButton>
+          <RowButton onClick={() => nav.open('guardLog')}>
+            <NotebookText size={22} className="text-indigo" />
+            <span className="flex-1">
+              <span className="block text-[16px] font-semibold">Guard log</span>
+              <span className="block text-[14px] text-ink-soft">Sits, windows and passes</span>
+            </span>
+            <ChevronRight size={20} className="text-ink-faint" />
+          </RowButton>
+        </>
+      ) : (
+        <>
+          <RowButton onClick={() => nav.open('setup')}>
+            <ShieldCheck size={22} className="text-indigo" />
+            <span className="flex-1 text-[16px] font-semibold">Guard setup</span>
+            <ChevronRight size={20} className="text-ink-faint" />
+          </RowButton>
+          <RowButton onClick={() => nav.open('blockedApps')}>
+            <Ban size={22} className="text-indigo" />
+            <span className="min-w-0 flex-1">
+              <span className="block text-[16px] font-semibold">Blocked apps</span>
+              <span className="block truncate text-[14px] text-ink-soft">{blocked || '…'}</span>
+            </span>
+            <ChevronRight size={20} className="text-ink-faint" />
+          </RowButton>
+          <RowButton onClick={() => nav.open('guardSettings')}>
+            <SlidersHorizontal size={22} className="text-indigo" />
+            <span className="flex-1">
+              <span className="block text-[16px] font-semibold">Guard rules</span>
+              <span className="block text-[14px] text-ink-soft">{rules || '…'}</span>
+            </span>
+            <ChevronRight size={20} className="text-ink-faint" />
+          </RowButton>
+          <RowButton onClick={() => nav.open('sites')}>
+            <Globe size={22} className="text-indigo" />
+            <span className="min-w-0 flex-1">
+              <span className="block text-[16px] font-semibold">Allowed sites</span>
+              <span className="block truncate text-[14px] text-ink-soft">{r ? r.rules.domains.join(', ') || 'None' : '…'} · in their own screen</span>
+            </span>
+            <ChevronRight size={20} className="text-ink-faint" />
+          </RowButton>
+          <RowButton onClick={() => nav.open('protection')}>
+            <LockKeyhole size={22} className="text-indigo" />
+            <span className="flex-1">
+              <span className="block text-[16px] font-semibold">Escape protection</span>
+              <span className="block text-[14px] text-ink-soft">{protection}</span>
+            </span>
+            <ChevronRight size={20} className="text-ink-faint" />
+          </RowButton>
+          <RowButton onClick={() => nav.open('guardLog')}>
+            <NotebookText size={22} className="text-indigo" />
+            <span className="flex-1">
+              <span className="block text-[16px] font-semibold">Guard log</span>
+              <span className="block text-[14px] text-ink-soft">Sits, windows and passes</span>
+            </span>
+            <ChevronRight size={20} className="text-ink-faint" />
+          </RowButton>
+          <RowButton onClick={() => nav.open('meditationApps')}>
+            <Flower2 size={22} className="text-indigo" />
+            <span className="flex-1">
+              <span className="block text-[16px] font-semibold">Meditation apps</span>
+              <span className="block text-[14px] text-ink-soft">{med || '…'}</span>
+            </span>
+            <ChevronRight size={20} className="text-ink-faint" />
+          </RowButton>
+        </>
+      )}
       <SectionTitle>To-dos</SectionTitle>
       <RowButton onClick={() => nav.open('todos')}>
         <ListChecks size={22} className="text-indigo" />

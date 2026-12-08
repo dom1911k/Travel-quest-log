@@ -58,6 +58,7 @@ class GuardAccessibilityService : AccessibilityService() {
      * the weekly review sees it even on days the app wasn't opened. Once per day until it's found.
      */
     private fun checkSit() {
+        if (GuardPrefs(this).ended) return
         val day = DayClock.dayKey(System.currentTimeMillis(), java.time.ZoneId.systemDefault())
         if (sitCheckedDay == day) return
         Thread {
@@ -126,6 +127,8 @@ class GuardAccessibilityService : AccessibilityService() {
     private fun evaluate(pkg: String) {
         handler.removeCallbacks(recheckRunnable)
         if (pkg == packageName) return
+        // After the trip, once ended: nothing is blocked any more.
+        if (GuardPrefs(this).ended) return
         Changes.applyDue(this)
         if (!Blocklist.isBlocked(this, pkg)) return
         val now = System.currentTimeMillis()
@@ -193,7 +196,7 @@ class GuardAccessibilityService : AccessibilityService() {
     private fun guardSettings(pkg: String, cls: String, event: AccessibilityEvent?) {
         val root = rootInActiveWindow ?: return
         if (root.packageName?.toString() != pkg) return
-        if (GuardPrefs(this).released) return
+        if (GuardPrefs(this).released || GuardPrefs(this).ended) return
         val texts = ArrayList<String>()
         event?.text?.forEach { t -> t?.toString()?.takeIf { it.isNotBlank() }?.let { texts += it } }
         collect(root, texts, 0, limit = 200)
