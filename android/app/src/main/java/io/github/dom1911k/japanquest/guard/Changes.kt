@@ -20,6 +20,17 @@ object Changes {
 
     fun isProtected(ctx: Context): Boolean = !GuardPrefs(ctx).released && GuardPlugin.accessibilityEnabled(ctx)
 
+    /** The rules are locked: nothing can be loosened, not even with a wait. */
+    fun isLocked(ctx: Context, now: Long = System.currentTimeMillis()): Boolean {
+        val p = GuardPrefs(ctx)
+        return !p.released && !p.ended && RuleLock.locked(p.lockUntil, now)
+    }
+
+    /** The running lock's end, or 0. */
+    fun lockUntil(ctx: Context, now: Long = System.currentTimeMillis()): Long = if (isLocked(ctx, now)) GuardPrefs(ctx).lockUntil else 0L
+
+    private fun zone() = java.time.ZoneId.systemDefault()
+
     data class View(val current: Rules, val target: Rules, val pending: List<Pending>, val protected: Boolean)
 
     fun view(ctx: Context, now: Long = System.currentTimeMillis()): View = synchronized(lock) {
@@ -30,15 +41,24 @@ object Changes {
         View(current, ChangeRules.target(current, pending), pending, isProtected(ctx))
     }
 
-    /** Ask for new rules: [edit] gets the target (what the screens show) and returns your wish. */
-    fun request(ctx: Context, edit: (Rules) -> Rules): View = synchronized(lock) {
+    /**
+     * Ask for new rules: [edit] gets the target (what the screens show) and returns your wish.
+     * While the rules are locked, a wish that loosens anything is refused; with [lenient] (an
+     * import) only its stricter part applies.
+     */
+    fun request(ctx: Context, lenient: Boolean = false, edit: (Rules) -> Rules): View = synchronized(lock) {
         val now = System.currentTimeMillis()
         applyDue(ctx, now)
         val p = GuardPrefs(ctx)
         val pending = read(p)
         val current = p.rules
         val next = edit(ChangeRules.target(current, pending))
-        if (!isProtected(ctx)) {
+        if (isLocked(ctx, now)) {
+            val (applied, refused) = ChangeRules.split(current, next)
+            if (refused.isNotEmpty() && !lenient) throw IllegalStateException(RuleLock.lockedText(p.lockUntil, zone()))
+            p.rules = applied
+            write(p, ChangeRules.reconcile(pending, applied, emptyList(), now) { UUID.randomUUID().toString() })
+        } else if (!isProtected(ctx)) {
             p.rules = next
             write(p, pending.filter { it.change.kind == Kind.RELEASE })
         } else {
@@ -56,9 +76,10 @@ object Changes {
         view(ctx)
     }
 
-    /** "Release the guard": starts the 24 hours (or releases at once if nothing is protected). */
+    /** "Release the guard": starts the 24 hours (or releases at once if nothing is protected). Not while locked. */
     fun release(ctx: Context): View = synchronized(lock) {
         val p = GuardPrefs(ctx)
+        if (isLocked(ctx)) throw IllegalStateException(RuleLock.lockedText(p.lockUntil, zone()))
         val pending = read(p)
         if (!isProtected(ctx)) {
             releaseNow(ctx)
@@ -68,6 +89,43 @@ object Changes {
             GuardLog.append(ctx, "protection") { put("what", "release_started") }
         }
         view(ctx)
+    }
+
+    /**
+     * Lock the rules for [days] guard days, or until the trip ends (null). Extending is instant;
+     * shortening is refused. Every waiting loosening is cancelled.
+     */
+    fun lockRules(ctx: Context, days: Int?, now: Long = System.currentTimeMillis()): View = synchronized(lock) {
+        applyDue(ctx, now)
+        val p = GuardPrefs(ctx)
+        if (p.released || p.ended) throw IllegalStateException("The guard isn't on, so there's nothing to lock.")
+        val end = RuleLock.end(now, days, p.rules.tripEnd, zone())
+            ?: throw IllegalArgumentException(if (days == null) "There's no trip end date to lock until." else "That lock would end right away.")
+        startLock(ctx, p, end, now)
+        view(ctx, now)
+    }
+
+    /** A lock from an import: only if it's still running and longer than this one, capped at the trip end. */
+    fun importLock(ctx: Context, until: Long, now: Long = System.currentTimeMillis()) = synchronized(lock) {
+        val p = GuardPrefs(ctx)
+        if (p.released || p.ended) return@synchronized
+        val cap = RuleLock.end(now, null, p.rules.tripEnd, zone())
+        val end = if (cap != null) minOf(until, cap) else until
+        if (end > now && end > p.lockUntil) startLock(ctx, p, end, now)
+    }
+
+    private fun startLock(ctx: Context, p: GuardPrefs, end: Long, now: Long) {
+        val pending = read(p)
+        val started = RuleLock.start(p.lockUntil, end, pending, now)
+            ?: throw IllegalArgumentException("${RuleLock.lockedText(p.lockUntil, zone())} A lock can only be extended.")
+        val extending = RuleLock.locked(p.lockUntil, now)
+        p.lockUntil = started.until
+        write(p, pending - started.cancelled.toSet())
+        GuardLog.append(ctx, "protection") {
+            put("what", if (extending) "lock_extended" else "locked")
+            put("until", started.until)
+            put("cancelled", started.cancelled.size)
+        }
     }
 
     /** Guard again after a release. Stricter, so at once. */
@@ -183,6 +241,7 @@ object Changes {
         p.ended = false
         p.endedAt = 0L
         p.released = false
+        p.lockUntil = 0L
         // No end date is stricter than any date: at once.
         p.rules = p.rules.copy(tripEnd = "")
         write(p, read(p).filter { it.change.kind != Kind.TRIP_END })

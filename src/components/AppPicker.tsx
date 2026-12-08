@@ -3,7 +3,13 @@ import { Check, Search } from 'lucide-react';
 import { Guard, type InstalledApp } from '../lib/guard';
 
 /** Searchable multi-select list of installed apps. */
-export function AppPicker({ selected, onToggle, hide }: { selected: Set<string>; onToggle: (pkg: string) => void; hide?: (a: InstalledApp) => boolean }) {
+export function AppPicker({ selected, onToggle, hide, locked }: {
+  selected: Set<string>;
+  onToggle: (pkg: string) => void;
+  hide?: (a: InstalledApp) => boolean;
+  /** True when this app's toggle is locked (the rule lock forbids the change). */
+  locked?: (pkg: string) => boolean;
+}) {
   const [apps, setApps] = useState<InstalledApp[] | null>(null);
   const [q, setQ] = useState('');
 
@@ -35,9 +41,14 @@ export function AppPicker({ selected, onToggle, hide }: { selected: Set<string>;
       <ul className="mt-3 divide-y divide-line overflow-hidden rounded-2xl border border-line bg-paper">
         {shown.map((a) => {
           const on = selected.has(a.pkg);
+          const off = locked?.(a.pkg) ?? false;
           return (
             <li key={a.pkg}>
-              <button onClick={() => onToggle(a.pkg)} className="flex min-h-14 w-full items-center gap-3 px-3 py-2 text-left active:bg-line/40">
+              <button
+                onClick={() => onToggle(a.pkg)}
+                disabled={off}
+                className="flex min-h-14 w-full items-center gap-3 px-3 py-2 text-left active:bg-line/40 disabled:opacity-50"
+              >
                 {a.icon ? <img src={a.icon} alt="" className="h-9 w-9 rounded-lg" /> : <div className="h-9 w-9 rounded-lg bg-line" />}
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-[16px]">{a.label}</span>

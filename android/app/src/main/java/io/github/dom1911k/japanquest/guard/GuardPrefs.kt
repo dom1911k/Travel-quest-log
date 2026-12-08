@@ -107,6 +107,13 @@ class GuardPrefs(ctx: Context) {
         get() = prefs.getString("end_notice_for", "") ?: ""
         set(v) = prefs.edit().putString("end_notice_for", v).apply()
 
+    /** Epoch ms until which no rule can be loosened at all (see [RuleLock]). 0: no lock. */
+    var lockUntil: Long
+        get() = prefs.getLong("lock_until", 0L)
+        set(v) {
+            prefs.edit().putLong("lock_until", v).commit()
+        }
+
     var released: Boolean
         get() = prefs.getBoolean("released", false)
         set(v) = prefs.edit().putBoolean("released", v).apply()

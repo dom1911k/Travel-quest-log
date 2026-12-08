@@ -7,7 +7,9 @@ import { Sheet } from '../components/Sheet';
 import { AppPicker } from '../components/AppPicker';
 import { Guard, type InstalledApp, type InsteadItem, type PendingChange, type Profile, type RulesState } from '../lib/guard';
 import { hhmm, parseHhmm } from '../lib/format';
-import { tripDate, windowValid } from '../lib/pending';
+import { guardMinute, tripDate, windowValid } from '../lib/pending';
+import { LockCard, LockedLine } from '../components/Lock';
+import { lockLabel } from '../lib/lock';
 import { useAppLabels, useRules } from '../lib/useRules';
 import { ask } from '../components/Confirm';
 
@@ -63,6 +65,12 @@ export function GuardSettingsScreen({ nav }: { nav: Nav }) {
 
   const startMin = parseHhmm(start);
   const latestMin = parseHhmm(latest);
+  // While locked only stricter values can be chosen.
+  const lockUntil = r.lockUntil;
+  const locked = lockUntil > 0;
+  const cur = r.current;
+  const earlierStart = locked && startMin !== null && guardMinute(startMin) < guardMinute(cur.eveningStartMin);
+  const laterLatest = locked && latestMin !== null && guardMinute(latestMin) > guardMinute(cur.windowLatestStartMin);
   const windowOk = startMin === null || latestMin === null || s.profile === 'strict' || windowValid(startMin, latestMin);
   // Apps the guard blocks (now or once the wait is over) can't be linked.
   const blocked = new Set([...r.current.blocked, ...r.rules.blocked]);
@@ -72,7 +80,7 @@ export function GuardSettingsScreen({ nav }: { nav: Nav }) {
   const save = async () => {
     if (startMin === null || latestMin === null) return;
     if (s.profile === 'strict' && r.current.profile !== 'strict' && r.protected && !(await askStrict())) return;
-    if (!windowOk) return;
+    if (!windowOk || earlierStart || laterLatest) return;
     setError(null);
     let res;
     try {
@@ -101,11 +109,18 @@ export function GuardSettingsScreen({ nav }: { nav: Nav }) {
   return (
     <Screen
       title="Guard rules"
-      subtitle={r.protected ? 'Stricter changes apply at once. Looser ones (earlier, later, longer, lower, back to the phone profile) wait 24 hours.' : undefined}
+      subtitle={
+        locked
+          ? `Stricter changes apply at once. Looser ones are locked until ${lockLabel(lockUntil)}.`
+          : r.protected
+            ? 'Stricter changes apply at once. Looser ones (earlier, later, longer, lower, back to the phone profile) wait 24 hours.'
+            : undefined
+      }
       onBack={nav.back}
     >
       <DelayedNotice delayed={delayed} />
       <PendingList r={r} setR={setR} kinds={['EVENING_START', 'WINDOW_MINUTES', 'LATEST_START', 'SIT_THRESHOLD', 'PROFILE', 'TRIP_END']} />
+      <LockCard r={r} setR={setR} />
 
       <Card>
         <h3 className="text-[17px]">This device</h3>
@@ -115,13 +130,18 @@ export function GuardSettingsScreen({ nav }: { nav: Nav }) {
             : 'Phone: one evening window after the sit, and the emergency pass for real needs.'}
         </p>
         <div className="mt-3 flex gap-2">
-          <button onClick={() => change({ profile: 'phone' })} className={chip(!strict)}>
+          <button
+            onClick={() => change({ profile: 'phone' })}
+            disabled={locked && cur.profile === 'strict'}
+            className={`${chip(!strict)} disabled:opacity-40`}
+          >
             Phone
           </button>
           <button onClick={() => change({ profile: 'strict' })} className={chip(strict)}>
             Strict device
           </button>
         </div>
+        {locked && cur.profile === 'strict' && <LockedLine until={lockUntil} what="Back to the phone profile" className="mt-2" />}
       </Card>
 
       {!strict && (
@@ -138,8 +158,9 @@ export function GuardSettingsScreen({ nav }: { nav: Nav }) {
             setStart(e.target.value);
             setDirty(true);
           }}
-          className="mt-3 min-h-12 rounded-xl border border-line bg-white px-3 text-[18px] tabular-nums outline-none focus:border-indigo/50"
+          className={`mt-3 min-h-12 rounded-xl border bg-white px-3 text-[18px] tabular-nums outline-none focus:border-indigo/50 ${earlierStart ? 'border-beni' : 'border-line'}`}
         />
+        {locked && <LockedLine until={lockUntil} what={`Earlier than ${hhmm(cur.eveningStartMin)}`} className={`mt-2 ${earlierStart ? 'text-beni' : ''}`} />}
       </Card>
 
       <Card>
@@ -154,8 +175,9 @@ export function GuardSettingsScreen({ nav }: { nav: Nav }) {
             setLatest(e.target.value);
             setDirty(true);
           }}
-          className={`mt-3 min-h-12 rounded-xl border bg-white px-3 text-[18px] tabular-nums outline-none focus:border-indigo/50 ${windowOk ? 'border-line' : 'border-beni'}`}
+          className={`mt-3 min-h-12 rounded-xl border bg-white px-3 text-[18px] tabular-nums outline-none focus:border-indigo/50 ${windowOk && !laterLatest ? 'border-line' : 'border-beni'}`}
         />
+        {locked && <LockedLine until={lockUntil} what={`Later than ${hhmm(cur.windowLatestStartMin)}`} className={`mt-2 ${laterLatest ? 'text-beni' : ''}`} />}
         {!windowOk && (
           <p className="mt-2 text-[14px] text-beni">
             Has to be after the evening start ({start}), or the window could never be started.
@@ -168,11 +190,17 @@ export function GuardSettingsScreen({ nav }: { nav: Nav }) {
         <p className="mt-0.5 text-[15px] text-ink-soft">One window a day, for all blocked apps together.</p>
         <div className="mt-3 flex gap-2">
           {LENGTHS.map((m) => (
-            <button key={m} onClick={() => change({ windowMinutes: m })} className={chip(s.windowMinutes === m)}>
+            <button
+              key={m}
+              onClick={() => change({ windowMinutes: m })}
+              disabled={locked && m > cur.windowMinutes}
+              className={`${chip(s.windowMinutes === m)} disabled:opacity-40`}
+            >
               {m} min
             </button>
           ))}
         </div>
+        {locked && LENGTHS.some((m) => m > cur.windowMinutes) && <LockedLine until={lockUntil} what="Longer" className="mt-2" />}
       </Card>
 
       <Card>
@@ -183,7 +211,8 @@ export function GuardSettingsScreen({ nav }: { nav: Nav }) {
             <button
               key={m}
               onClick={() => change({ sitThresholdMin: m })}
-              className={`min-h-12 flex-1 rounded-xl border text-[15px] font-semibold ${
+              disabled={locked && m < cur.sitThresholdMin}
+              className={`min-h-12 flex-1 rounded-xl border text-[15px] font-semibold disabled:opacity-40 ${
                 s.sitThresholdMin === m ? 'border-indigo bg-indigo-soft text-indigo' : 'border-line text-ink-soft'
               }`}
             >
@@ -191,6 +220,7 @@ export function GuardSettingsScreen({ nav }: { nav: Nav }) {
             </button>
           ))}
         </div>
+        {locked && THRESHOLDS.some((m) => m < cur.sitThresholdMin) && <LockedLine until={lockUntil} what="Lower" className="mt-2" />}
       </Card>
       </>
       )}
@@ -270,7 +300,7 @@ export function GuardSettingsScreen({ nav }: { nav: Nav }) {
       <div className="h-20" />
       <div className="fixed inset-x-0 mx-auto max-w-xl px-4 pb-3" style={{ bottom: 'calc(4rem + env(safe-area-inset-bottom))' }}>
         {error && <p className="mb-2 rounded-xl bg-paper px-3 py-2 text-center text-[14px] text-beni shadow-sm">{error}</p>}
-        <Button className="w-full shadow-sm" disabled={!dirty || startMin === null || latestMin === null || !windowOk} onClick={() => void save()}>
+        <Button className="w-full shadow-sm" disabled={!dirty || startMin === null || latestMin === null || !windowOk || earlierStart || laterLatest} onClick={() => void save()}>
           Save
         </Button>
       </div>
@@ -285,6 +315,8 @@ function TripEndRow({ r, setR, onDelayed }: { r: RulesState; setR: (r: RulesStat
   useEffect(() => setDay(r.rules.tripEnd), [r.rules.tripEnd]);
   const now = r.current.tripEnd;
   const valid = /^\d{4}-\d{2}-\d{2}$/.test(day);
+  // An earlier end (or a first one) is looser: not while locked.
+  const lockedOut = r.lockUntil > 0 && valid && day !== now && !(now && day >= now);
   const set = async () => {
     setError(null);
     try {
@@ -318,11 +350,12 @@ function TripEndRow({ r, setR, onDelayed }: { r: RulesState; setR: (r: RulesStat
               onChange={(e) => setDay(e.target.value)}
               className="min-h-12 min-w-0 flex-1 rounded-xl border border-line bg-white px-3 text-[17px] tabular-nums outline-none focus:border-indigo/50"
             />
-            <Button kind="outline" disabled={!valid || day === r.rules.tripEnd} onClick={() => void set()}>
+            <Button kind="outline" disabled={!valid || day === r.rules.tripEnd || lockedOut} onClick={() => void set()}>
               Set
             </Button>
           </div>
           <p className="mt-2 text-[14px] text-ink-soft">A later date applies at once. An earlier one waits 24 hours.</p>
+          {r.lockUntil > 0 && <LockedLine until={r.lockUntil} what="An earlier end" className={`mt-1 ${lockedOut ? 'text-beni' : ''}`} />}
           {error && <p className="mt-1 text-[14px] text-beni">{error}</p>}
         </>
       )}

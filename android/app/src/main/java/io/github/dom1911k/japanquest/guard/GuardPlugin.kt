@@ -196,6 +196,15 @@ class GuardPlugin : Plugin() {
     @PluginMethod
     fun armGuard(call: PluginCall) = background(call) { rulesJson(Changes.arm(ctx)) }
 
+    /** {days: 3 | 7 | 14 | null}: lock the rules (null: until the trip ends). Extending only. */
+    @PluginMethod
+    fun lockRules(call: PluginCall) = background(call) {
+        val d = call.data
+        val days = if (d.has("days") && !d.isNull("days")) d.getInt("days") else null
+        require(days == null || days in 1..60) { "A lock is 1 to 60 days." }
+        rulesJson(Changes.lockRules(ctx, days))
+    }
+
     // ---- Evening reminder (not a guard rule: changes are instant) ----
 
     @PluginMethod
@@ -253,6 +262,7 @@ class GuardPlugin : Plugin() {
             .put("instead", GuardPrefs.insteadJson(p.instead))
             .put("meditationIsDefault", p.meditationIsDefault)
             .put("deviceAdmin", ctx.getSystemService(DevicePolicyManager::class.java).isAdminActive(adminComponent(ctx)))
+            .put("lockUntil", Changes.lockUntil(ctx))
     }
 
     // ---- Allowed web apps (jpdb) ----
@@ -318,6 +328,7 @@ class GuardPlugin : Plugin() {
             .put("ended", p.ended)
             .put("tripEnd", p.tripEnd)
             .put("endEligible", TripEnd.eligible(p.tripEnd, System.currentTimeMillis(), java.time.ZoneId.systemDefault()))
+            .put("lockUntil", Changes.lockUntil(ctx))
     }
 
     // ---- Sit timer ----

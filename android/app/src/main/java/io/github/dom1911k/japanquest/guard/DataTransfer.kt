@@ -28,7 +28,8 @@ object DataTransfer {
 
     /**
      * Brings back the guard's part of an export. Rules go through the 24-hour rule like any other
-     * change (an old export can't be used to skip the wait). Unlock state is not restored.
+     * change (an old export can't be used to skip the wait), and a lock refuses the looser part.
+     * A running lock in the export extends this one. Unlock state is not restored.
      * The log is merged.
      */
     fun importNative(ctx: Context, data: JSONObject): JSONObject {
@@ -36,7 +37,8 @@ object DataTransfer {
         fun set(key: String): Set<String>? = p.optJSONArray(key)?.let { a -> (0 until a.length()).map { a.getString(it) }.toSet() }
         fun int(key: String): Int? = if (p.has(key)) p.optInt(key) else null
         val installed = Apps.launchable(ctx).map { it.pkg }.toSet()
-        val v = Changes.request(ctx) { t ->
+        // While the rules are locked, only the stricter part of an import applies.
+        val v = Changes.request(ctx, lenient = true) { t ->
             t.copy(
                 // An import only adds to the blocklist (apps from another phone that aren't installed here are skipped).
                 blocked = t.blocked + (set("blocked_packages")?.intersect(installed) ?: emptySet()),
@@ -49,6 +51,8 @@ object DataTransfer {
                 profile = p.optString("profile").takeIf { it.isNotEmpty() } ?: t.profile,
             )
         }
+        // A lock that's still running comes back (it can only extend this phone's lock).
+        p.optLong("lock_until").takeIf { it > 0 }?.let { Changes.importLock(ctx, it) }
         val prefs = GuardPrefs(ctx)
         p.optString("instead").takeIf { it.isNotEmpty() }?.let { s -> GuardPrefs.parseInstead(s)?.let { prefs.instead = it } }
         if (p.optBoolean("profile_chosen")) prefs.profileChosen = true

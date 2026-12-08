@@ -13,6 +13,7 @@ import { useToday } from '../lib/useToday';
 import { waitLeft } from '../lib/pending';
 import { ask } from '../components/Confirm';
 import { useRules } from '../lib/useRules';
+import { lockedText } from '../lib/lock';
 
 /** One evening notification with what's still open. Instant, not a guard rule. */
 function ReminderRow() {
@@ -169,7 +170,10 @@ export function SettingsScreen({ nav }: { nav: Nav }) {
             <SlidersHorizontal size={22} className="text-indigo" />
             <span className="flex-1">
               <span className="block text-[16px] font-semibold">Guard rules</span>
-              <span className="block text-[14px] text-ink-soft">{rules || '…'}</span>
+              <span className="block text-[14px] text-ink-soft">
+                {rules || '…'}
+                {r && r.lockUntil > 0 && ` · ${lockedText(r.lockUntil)}`}
+              </span>
             </span>
             <ChevronRight size={20} className="text-ink-faint" />
           </RowButton>

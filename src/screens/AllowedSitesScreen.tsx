@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Globe, Plus, X } from 'lucide-react';
 import type { Nav } from '../App';
+import { LockedLine } from '../components/Lock';
 import { DelayedNotice, PendingList } from '../components/PendingList';
 import { Button, Card, Screen, Skeleton } from '../components/ui';
 import { Guard, type PendingChange } from '../lib/guard';
@@ -17,13 +18,20 @@ export function AllowedSitesScreen({ nav }: { nav: Nav }) {
   const { r, setR } = useRules();
   const [input, setInput] = useState('');
   const [delayed, setDelayed] = useState<PendingChange[]>();
+  const [error, setError] = useState<string | null>(null);
   if (!r) return <Screen title="Allowed sites" onBack={nav.back}><Skeleton /></Screen>;
   const domain = cleanDomain(input);
+  const locked = r.lockUntil > 0;
 
   const save = async (domains: string[]) => {
-    const res = await Guard.setRules({ domains });
-    setR(res);
-    setDelayed(res.delayed?.length ? res.delayed : undefined);
+    setError(null);
+    try {
+      const res = await Guard.setRules({ domains });
+      setR(res);
+      setDelayed(res.delayed?.length ? res.delayed : undefined);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
   };
 
   return (
@@ -61,13 +69,14 @@ export function AllowedSitesScreen({ nav }: { nav: Nav }) {
             value={input}
             onChange={(e) => setInput(e.target.value)}
             placeholder="example.com"
+            disabled={locked}
             autoCapitalize="none"
             inputMode="url"
             className="min-h-12 min-w-0 flex-1 rounded-xl border border-line bg-white px-3 text-[16px] outline-none placeholder:text-ink-faint focus:border-indigo/50"
           />
           <Button
             kind="outline"
-            disabled={!domain || r.rules.domains.includes(domain)}
+            disabled={locked || !domain || r.rules.domains.includes(domain)}
             onClick={() => {
               if (!domain) return;
               setInput('');
@@ -77,7 +86,9 @@ export function AllowedSitesScreen({ nav }: { nav: Nav }) {
             <Plus size={18} />
           </Button>
         </div>
-        {r.protected && <p className="mt-2 text-[14px] text-ink-faint">Removing a site is instant. Adding one waits 24 hours, so it can't become a back door.</p>}
+        {r.protected && !locked && <p className="mt-2 text-[14px] text-ink-faint">Removing a site is instant. Adding one waits 24 hours, so it can't become a back door.</p>}
+        {locked && <LockedLine until={r.lockUntil} what="Adding a site" className="mt-2" />}
+        {error && <p className="mt-2 text-[14px] text-beni">{error}</p>}
       </Card>
     </Screen>
   );

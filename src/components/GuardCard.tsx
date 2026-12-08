@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { MoonStar, TriangleAlert } from 'lucide-react';
 import type { Nav } from '../App';
+import { LockedLine } from './Lock';
 import { Button, Card } from './ui';
 import { Guard, type GuardState } from '../lib/guard';
 import { clock, countdown } from '../lib/format';
@@ -58,6 +59,7 @@ export function WindowCard({ state, setState, refresh, now, nav }: {
               Start my {w.minutes} minutes
             </Button>
           )}
+          {state.lockUntil > 0 && <LockedLine until={state.lockUntil} what="Rules" className="mt-2" />}
         </div>
       </div>
     </Card>

@@ -24,7 +24,8 @@ Quest data and the itinerary live in [`seed-quests.json`](seed-quests.json).
 | Round 3 · C | Polish: in-app confirmations, Undo, Today by time of day, album landing and sticky chapters, viewer gestures, skeletons, big fonts | ✅ |
 | Round 4 · A | Your own to-dos, each with its own rhythm and reminder | ✅ |
 | Round 4 · B | Ending the trip: end the guard on the last day, Back home with the trip book and a checklist | ✅ |
-| Round 4 · C+D | Fewer, better choices: a shortlist per stay, one suggestion at a time, Not for me; small fixes | ✅ this build |
+| Round 4 · C+D | Fewer, better choices: a shortlist per stay, one suggestion at a time, Not for me; small fixes | ✅ |
+| Round 5 · A | Lock the rules: nothing can be loosened for 3, 7 or 14 days, or until the trip ends | ✅ this build |
 
 ---
 
@@ -345,6 +346,26 @@ The habit strip is now yours: **Settings → To-dos**.
   file…** right away.
 - Quests you add are marked **Mine** on their cards.
 - Settings are grouped: Guard · To-dos · Reminders · Data · About (done in part A).
+
+## Round 5, part A: lock the rules
+
+- **Guard rules → Lock rules…**: 3 days, 7 days (the usual), 14 days, or until the trip ends. A
+  lock ends at 04:00, and never after 04:00 on the trip end day, whichever you picked.
+- **While locked, nothing can be loosened**, not even with the 24-hour wait: unblocking an app,
+  a longer window, an earlier evening start, a later latest start, a lower sit threshold, adding
+  a meditation app or an allowed site, back to the phone profile, an earlier trip end, and
+  **Release the guard**. Those controls are greyed out and say *"Locked until Mon, Dec 21 ·
+  04:00"*. Stricter changes still apply at once.
+- **Extending** the lock works at once (**Extend the lock…**). Shortening or cancelling it is
+  impossible.
+- **Starting a lock cancels every change that's still waiting.** The confirmation lists them
+  ("Unblock YouTube (due in 14 h)"), and **Cancel** is the main button.
+- Not touched by the lock: the emergency pass, the evening window, and **End the guard now** on
+  the last day.
+- The guard itself keeps and enforces the lock (the screens only show it). It goes into the
+  export, and comes back with an import (only if it's still running, and never past the
+  trip end). Today's guard card shows a small *"Rules: locked until …"* line; the guard log
+  records each lock.
 
 ## Testing on the Pixel
 

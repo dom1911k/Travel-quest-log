@@ -1,4 +1,5 @@
 import { Capacitor, registerPlugin, type PluginListenerHandle } from '@capacitor/core';
+import { lockEnd, lockLabel } from './lock';
 
 /** Native guard state, read and written only through this plugin (see GuardPlugin.kt). */
 
@@ -188,6 +189,8 @@ export interface RulesState {
   endedAt: number;
   /** From 04:00 on the trip's last day: it can be ended now. */
   endEligible: boolean;
+  /** The rules are locked until then (epoch ms): nothing can be loosened. 0: no lock. */
+  lockUntil: number;
   profileChosen: boolean;
   instead: InsteadItem[];
   meditationIsDefault: boolean;
@@ -215,6 +218,8 @@ export interface GuardState {
   ended: boolean;
   tripEnd: string;
   endEligible: boolean;
+  /** See RulesState.lockUntil. */
+  lockUntil: number;
 }
 
 export type LogEntry = { t: number; day: string; tz: string } & (
@@ -222,7 +227,7 @@ export type LogEntry = { t: number; day: string; tz: string } & (
   | { type: 'window'; minutes: number }
   | { type: 'pass'; outcome: 'granted' | 'cancelled'; pkg: string; app: string; reason: string; waitMs: number; waitedMs?: number }
   | { type: 'timer_stopped'; minutes: number; sat_ms: number }
-  | { type: 'protection'; what: 'release_started' | 'released' | 'armed' | 'trip_ended' | 'restarted' }
+  | { type: 'protection'; what: 'release_started' | 'released' | 'armed' | 'trip_ended' | 'restarted' | 'locked' | 'lock_extended'; until?: number; cancelled?: number }
 );
 
 /** The guard's part of an export (opaque to the web side). */
@@ -268,6 +273,8 @@ interface GuardPlugin {
   endGuard(): Promise<RulesState>;
   /** After the trip: guarded again, with no trip end. */
   restartGuard(): Promise<RulesState>;
+  /** Lock the rules for 3, 7 or 14 days, or until the trip ends (null). Extending only. */
+  lockRules(o: { days: number | null }): Promise<RulesState>;
   armGuard(): Promise<RulesState>;
   setInstead(o: { instead: InsteadItem[] }): Promise<RulesState>;
   takePhoto(): Promise<{ cancelled?: boolean; path?: string; takenAt?: number; gallery?: boolean }>;
@@ -337,14 +344,23 @@ const webStub: GuardPlugin = {
     return stubRules();
   },
   async setRules(o) {
-    stub.rules = { ...stub.rules, ...o };
-    return { ...stubRules(), delayed: [] };
+    // Like the guard: unblocking waits 24 hours (and is refused while locked); the rest applies here at once.
+    const now = Date.now();
+    const unblocked = o.blocked ? stub.rules.blocked.filter((p) => !o.blocked!.includes(p)) : [];
+    if (unblocked.length && stub.lockUntil > now) throw new Error(`The rules are locked until ${lockLabel(stub.lockUntil)}.`);
+    const delayed: PendingChange[] = unblocked.length
+      ? [{ id: `u${now}`, kind: 'UNBLOCK', values: unblocked, number: 0, createdAt: now, dueAt: now + 86_400_000 }]
+      : [];
+    stub.pending = [...stub.pending, ...delayed];
+    stub.rules = { ...stub.rules, ...o, ...(o.blocked ? { blocked: [...o.blocked, ...unblocked] } : {}) };
+    return { ...stubRules(), delayed };
   },
   async cancelPending({ id }) {
     stub.pending = stub.pending.filter((p) => p.id !== id);
     return stubRules();
   },
   async releaseGuard() {
+    if (stub.lockUntil > Date.now()) throw new Error(`The rules are locked until ${lockLabel(stub.lockUntil)}.`);
     const now = Date.now();
     stub.pending = [...stub.pending, { id: 'r', kind: 'RELEASE', values: [], number: 0, createdAt: now, dueAt: now + 86_400_000 }];
     return stubRules();
@@ -355,6 +371,14 @@ const webStub: GuardPlugin = {
   async endGuard() {
     if (!stubEligible()) throw new Error('The trip isn’t over yet.');
     stub.ended = true;
+    return stubRules();
+  },
+  async lockRules({ days }) {
+    const end = lockEnd(Date.now(), days, stub.rules.tripEnd);
+    if (!end) throw new Error(days === null ? 'There’s no trip end date to lock until.' : 'That lock would end right away.');
+    if (stub.lockUntil > Date.now() && end < stub.lockUntil) throw new Error('A lock can only be extended.');
+    stub.lockUntil = Math.max(end, stub.lockUntil);
+    stub.pending = [];
     return stubRules();
   },
   async restartGuard() {
@@ -498,6 +522,7 @@ const stub = {
     tripEnd: '',
   } as Rules,
   ended: false,
+  lockUntil: 0,
   pending: [] as PendingChange[],
   reminder: { on: true, minute: 21 * 60, notificationsAllowed: true } as ReminderSettings,
   backups: [] as BackupInfo['files'],
@@ -505,8 +530,9 @@ const stub = {
 };
 
 function stubRules(): RulesState {
+  const waiting = (p: string) => stub.pending.some((c) => c.kind === 'UNBLOCK' && c.values.includes(p));
   return {
-    rules: { ...stub.rules },
+    rules: { ...stub.rules, blocked: stub.rules.blocked.filter((p) => !waiting(p)) },
     current: { ...stub.rules },
     pending: [...stub.pending],
     protected: true,
@@ -514,6 +540,7 @@ function stubRules(): RulesState {
     ended: stub.ended,
     endedAt: 0,
     endEligible: stubEligible(),
+    lockUntil: stub.lockUntil > Date.now() ? stub.lockUntil : 0,
     profileChosen: true,
     instead: [...stub.instead],
     meditationIsDefault: true,
@@ -544,6 +571,7 @@ function stubState(): GuardState {
     ended: stub.ended,
     tripEnd: stub.rules.tripEnd,
     endEligible: stubEligible(),
+    lockUntil: stub.lockUntil > Date.now() ? stub.lockUntil : 0,
   };
 }
 

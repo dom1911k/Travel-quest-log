@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { LockKeyhole, LockKeyholeOpen } from 'lucide-react';
 import type { Nav } from '../App';
+import { LockedLine } from '../components/Lock';
 import { PendingList } from '../components/PendingList';
 import { Button, Card, Screen, Skeleton } from '../components/ui';
 import { Guard } from '../lib/guard';
@@ -99,9 +100,10 @@ export function ProtectionScreen({ nav }: { nav: Nav }) {
           ) : (
             <>
               <p className="mt-0.5 text-[15px] text-ink-soft">For the end of the trip, or if it ever gets in the way of something real.</p>
-              <Button kind="outline" className="mt-3 w-full" onClick={() => setConfirm(true)}>
+              <Button kind="outline" className="mt-3 w-full" disabled={r.lockUntil > 0} onClick={() => setConfirm(true)}>
                 Release the guard…
               </Button>
+              {r.lockUntil > 0 && <LockedLine until={r.lockUntil} className="mt-2" />}
             </>
           )}
         </Card>

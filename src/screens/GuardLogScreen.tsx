@@ -3,6 +3,7 @@ import type { Nav } from '../App';
 import { Card, Screen } from '../components/ui';
 import { Guard, type LogEntry } from '../lib/guard';
 import { clock, countdown } from '../lib/format';
+import { lockLabel } from '../lib/lock';
 
 const DAY = new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
 
@@ -21,6 +22,11 @@ export function describeEntry(e: LogEntry): { title: string; detail?: string } {
     case 'timer_stopped':
       return { title: 'Timer ended early', detail: `${Math.floor(e.sat_ms / 60_000)} of ${e.minutes} min` };
     case 'protection':
+      if (e.what === 'locked' || e.what === 'lock_extended')
+        return {
+          title: `${e.what === 'locked' ? 'Rules locked' : 'Lock extended'} until ${e.until ? lockLabel(e.until) : '?'}`,
+          detail: e.cancelled ? `${e.cancelled} waiting change${e.cancelled === 1 ? '' : 's'} cancelled` : undefined,
+        };
       return {
         title: { release_started: 'Release started (24 hours)', released: 'Guard released', armed: 'Guarding again', trip_ended: 'Guard ended after the trip', restarted: 'Guard restarted' }[e.what] ?? e.what,
       };
