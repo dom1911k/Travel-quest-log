@@ -107,14 +107,18 @@ export const pickForTomorrow = (questId: string) => updateDay(addDays(dayKey(), 
 
 // ---- Quests ----
 
-/** Done with a line and photos. Done again (editing) keeps the original time. */
-export async function markDone(id: string, note?: string, photos: string[] = []) {
+/**
+ * Done with a line and photos (and, optionally, in a collection). Done again (editing) keeps
+ * the original time. Leaving `collectionId` out keeps the one it had.
+ */
+export async function markDone(id: string, note?: string, photos: string[] = [], collectionId?: string | null) {
   const old = await db.quests.get(id);
   await db.quests.update(id, {
     status: 'done',
     doneAt: old?.status === 'done' && old.doneAt ? old.doneAt : Date.now(),
     note: note?.trim() || undefined,
     photos: photos.length ? photos : undefined,
+    ...(collectionId !== undefined ? { collectionId: collectionId || undefined } : {}),
   });
   if (old?.photos) await removedPhotos(old.photos.filter((p) => !photos.includes(p)));
 }

@@ -4,12 +4,13 @@ import { Camera } from 'lucide-react';
 import { Sheet } from './Sheet';
 import { Button } from './ui';
 import { PhotoStrip, usePress } from './PhotoStrip';
+import { CollectionChips } from './CollectionChips';
 import { toast } from './Toast';
-import { db, getMeta, saveMoment } from '../lib/db';
+import { db, saveMoment } from '../lib/db';
 import { chapterKey } from '../lib/album';
 import { pickPhotos, takePhoto, type Shot } from '../lib/photos';
 import { lightTap } from '../lib/haptics';
-import { cityName, dayKey, type Collection } from '../lib/trip';
+import { cityName, dayKey } from '../lib/trip';
 import { useDayRecord, useToday, useTrip } from '../lib/useToday';
 
 /**
@@ -22,8 +23,9 @@ export function MomentSheet({ initial, collectionId, onClose }: { initial: Shot[
   const rec = useDayRecord(t?.today.day ?? '');
   const [photos, setPhotos] = useState(initial.map((s) => s.path));
   const [text, setText] = useState('');
-  const [link, setLink] = useState(collectionId ? `c:${collectionId}` : '');
-  const collections = useLiveQuery(() => getMeta<Collection[]>('collections', []), []) ?? [];
+  // The quest it belongs to, if any, and (separately) a collection.
+  const [link, setLink] = useState('');
+  const [collection, setCollection] = useState<string | undefined>(collectionId);
   const cities = t?.today.cities ?? [];
   const quests = useLiveQuery(() => db.quests.toArray(), []) ?? [];
   const today = t?.today.day ?? dayKey();
@@ -47,7 +49,7 @@ export function MomentSheet({ initial, collectionId, onClose }: { initial: Shot[
       text,
       photos,
       questId: link.startsWith('q:') ? link.slice(2) : undefined,
-      collectionId: link.startsWith('c:') ? link.slice(2) : undefined,
+      collectionId: collection,
     });
     lightTap();
     toast('Added to the Album');
@@ -71,15 +73,6 @@ export function MomentSheet({ initial, collectionId, onClose }: { initial: Shot[
         className="min-h-12 w-full rounded-xl border border-line bg-white px-3 text-[15px] text-ink-soft outline-none"
       >
         <option value="">Just a moment</option>
-        {collections.length > 0 && (
-          <optgroup label="Collection">
-            {collections.map((c) => (
-              <option key={c.id} value={`c:${c.id}`}>
-                {c.title}
-              </option>
-            ))}
-          </optgroup>
-        )}
         {nearby.length > 0 && (
           <optgroup label="Quest">
             {nearby.map((q) => (
@@ -90,6 +83,7 @@ export function MomentSheet({ initial, collectionId, onClose }: { initial: Shot[
           </optgroup>
         )}
       </select>
+      <CollectionChips value={collection} onChange={setCollection} />
       <Button className="w-full" disabled={!photos.length} onClick={() => void save()}>
         Save
       </Button>

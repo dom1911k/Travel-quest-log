@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
-import { MapPin, Shuffle } from 'lucide-react';
+import { Camera, MapPin, Shuffle } from 'lucide-react';
 import type { Nav } from '../App';
 import { Button, Card, Screen } from '../components/ui';
 import { QuestCard } from '../components/QuestCard';
 import { getMeta, pickForToday, pickForTomorrow, setMeta } from '../lib/db';
 import { mapsHref } from '../lib/maps';
-import { cityName, suggest, tripCities, visitContext, type Answers, type DayContext, type Quest } from '../lib/trip';
+import { cityName, onTheWay, suggest, tripCities, visitContext, type Answers, type DayContext, type Quest } from '../lib/trip';
 import { useDayRecord, useQuests, useToday, useTrip } from '../lib/useToday';
 
 const MAX_SHUFFLES = 2;
@@ -122,6 +122,8 @@ export function GiveMeADayScreen({ nav, forTomorrow = false }: { nav: Nav; forTo
     nav.back();
   };
 
+  // Photo quests don't take a place among the suggestions; one or two come along instead.
+  const way = complete && quests && ctx ? onTheWay(quests, ctx, complete, picked) : [];
   const here = info ? info.cities.map(cityName).join(' + ') : '';
   const where = ctx ? ctx.cities.map(cityName).join(' + ') : '';
   const others = trip && info ? tripCities(trip).filter((c) => !info.cities.includes(c)) : [];
@@ -189,6 +191,24 @@ export function GiveMeADayScreen({ nav, forTomorrow = false }: { nav: Nav; forTo
             </div>
           </Card>
         ))}
+
+      {complete && results && way.length > 0 && (
+        <div className="px-1">
+          <p className="mb-2 text-[14px] text-ink-soft">On the way: keep an eye out for…</p>
+          <div className="flex flex-wrap gap-2">
+            {way.map((q) => (
+              <button
+                key={q.id}
+                onClick={() => nav.open('quest', { id: q.id })}
+                className="flex min-h-11 max-w-full items-center gap-2 rounded-full border border-line bg-paper px-3.5 py-2 text-left text-[14px] text-ink active:bg-line/40"
+              >
+                <Camera size={15} className="shrink-0 text-ink-faint" />
+                <span className="min-w-0">{q.title}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
       {complete && results && results.length > 0 && (
         <Button kind="quiet" className="w-full" disabled={shuffles >= MAX_SHUFFLES} onClick={shuffle}>

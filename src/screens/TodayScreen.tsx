@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Check, Compass, MapPin, Plus, Settings, ShieldCheck } from 'lucide-react';
+import { Check, Compass, Eye, MapPin, Plus, Settings, ShieldCheck } from 'lucide-react';
 import type { Nav } from '../App';
 import { Button, Card, Screen } from '../components/ui';
 import { UpdateNotice } from '../components/Updates';
@@ -13,7 +13,7 @@ import { permissions, requiredDone, useGuardStatus } from '../lib/useGuardStatus
 import { useGuardState, useTick } from '../lib/useGuardState';
 import { useDayRecord, useQuests, useToday } from '../lib/useToday';
 import { mapsHref } from '../lib/maps';
-import { ago, cityName, isLongHike, isOnsen, lastDone, type Category, type Quest } from '../lib/trip';
+import { ago, cityName, eyeOutFor, isLongHike, isOnsen, lastDone, type Category, type Quest } from '../lib/trip';
 
 const DATE = new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
 
@@ -37,6 +37,9 @@ export function TodayScreen({ nav }: { nav: Nav }) {
   const tomorrowThing = quests?.find((q) => q.id === tomorrowRec?.questId);
   const hour = new Date(now).getHours();
   const evening = hour >= 18 || hour < 4;
+
+  // One open photo quest for here, the same all day: a quiet line, not a task.
+  const eye = quests ? eyeOutFor(quests, { day: today.day, cities: today.cities, carDay: today.carDay }, new Set(rec?.questId ? [rec.questId] : [])) : undefined;
 
   const lastOnsen = quests && lastDone(quests, isOnsen);
   const lastHike = quests && lastDone(quests, isLongHike);
@@ -105,6 +108,14 @@ export function TodayScreen({ nav }: { nav: Nav }) {
             <span className="font-display text-[24px]">Give me a day</span>
           </span>
           <span className="mt-1 block text-[15px] text-paper/80">Three quick questions, then 2–3 ideas for {today.cities.map(cityName).join(' or ')}.</span>
+        </button>
+      )}
+      {eye && (
+        <button onClick={() => nav.open('quest', { id: eye.id })} className="-mt-1 flex min-h-11 w-full items-start gap-2.5 px-1 text-left text-[15px] leading-snug text-ink-soft active:opacity-70">
+          <Eye size={17} className="mt-0.5 shrink-0 text-ink-faint" />
+          <span>
+            Keep an eye out for: <i className="font-display text-ink">{eye.title}</i>
+          </span>
         </button>
       )}
 

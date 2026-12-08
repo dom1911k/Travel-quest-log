@@ -19,7 +19,8 @@ Quest data and the itinerary live in [`seed-quests.json`](seed-quests.json).
 | Round 2 · A | Latest start for the window, evening reminder, "instead" items open apps, solo or with Risa | ✅ |
 | Round 2 · B | Documenting the trip: gallery copies, moments, photo of the day, Album, collections, trip book | ✅ |
 | Round 2 · C | Polish: scroll position, remembered answers, tabs, haptics, evening palette | ✅ |
-| Round 3 · A | Stability: rescued camera shots, thumbnails, error screens, daily backup, smaller fixes | ✅ this build |
+| Round 3 · A | Stability: rescued camera shots, thumbnails, error screens, daily backup, smaller fixes | ✅ |
+| Round 3 · B | Photo quests that fit naturally: on the way, keep an eye out, quick done, collections from anywhere | ✅ this build |
 
 ---
 
@@ -231,6 +232,20 @@ Never uninstall to update: that deletes the data.
   (a few seconds later). Gallery originals are never touched.
 - **Trip book:** a day gets its big photo plus at most 8 small ones ("+3 more in the app"), at
   1200 px and thumbnail size. A progress line shows while the photos are prepared.
+
+## Round 3, part B: photo quests that fit naturally
+
+- **Give me a day** never spends one of its 2–3 suggestions on a photo quest. Under the
+  suggestions: **"On the way: keep an eye out for…"** with one or two open photo quests for
+  that place (they still follow weather, energy and who). Tap one to open it.
+- **Today:** one quiet line under today's one thing, "Keep an eye out for: *The most elaborate
+  onsen sign you see*". One open photo quest for where you are, the same all day, another one
+  tomorrow. It disappears when the place has none left.
+- **Quick done:** an open photo quest's card has a camera at its right edge. One tap takes the
+  photo and marks the quest done. Add a line later from the Album ("Add a line").
+- **Collections from anywhere:** the save sheet after a photo (a moment, or marking a quest done)
+  offers the collections as small chips, for example "Where I sat" or "Start and end of every
+  hike". One tap, optional.
 
 ## Testing on the Pixel
 

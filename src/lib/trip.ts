@@ -51,6 +51,8 @@ export interface Quest {
   note?: string;
   /** Up to 6; the first is the cover. */
   photos?: string[];
+  /** Its photos also belong to this collection (chosen when saving). */
+  collectionId?: string;
   /** Before round 2 a quest had one photo; migrated to `photos` (see album.ts). */
   photo?: string;
   source: 'seed' | 'user';
@@ -233,7 +235,8 @@ function pick(pool: Quest[], n: number, a: Answers, rng: Rng, avoid: Set<string>
 /**
  * 2–3 quests from where you are plus 1 wildcard. If the city has fewer than two that fit,
  * more wildcards fill up to three. `avoid` (shown before) goes last; `exclude` never shows,
- * e.g. the thing already picked for today or tomorrow.
+ * e.g. the thing already picked for today or tomorrow. Photo quests never count: they are
+ * short and fit almost any answer, so they come along "on the way" instead (see onTheWay).
  */
 export function suggest(
   quests: Quest[],
@@ -244,11 +247,50 @@ export function suggest(
   exclude = new Set<string>(),
 ): Quest[] {
   const ok = quests.filter((q) => !exclude.has(q.id) && fits(q, ctx, a));
-  const local = ok.filter((q) => q.category !== 'wildcard' && ctx.cities.includes(q.city));
+  const local = ok.filter((q) => q.category !== 'wildcard' && q.category !== 'photo' && ctx.cities.includes(q.city));
   const wild = ok.filter((q) => q.category === 'wildcard' && (q.city === 'any' || ctx.cities.includes(q.city)));
   const fromCity = pick(local, 3, a, rng, avoid);
   const wildCount = fromCity.length >= 2 ? 1 : 3 - fromCity.length;
   return [...fromCity, ...pick(wild, wildCount, a, rng, avoid)];
+}
+
+// ---- Photo quests along the way ----
+
+/** A stable number for a string (the same day and quest always give the same order). */
+function stableHash(s: string): number {
+  let h = 5381;
+  for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0;
+  return h >>> 0;
+}
+
+/** Open photo quests for these cities on this day, date-bound first, then in the day's own order. */
+function openPhotoQuests(quests: Quest[], ctx: DayContext, exclude: Set<string>): Quest[] {
+  return quests
+    .filter(
+      (q) =>
+        q.category === 'photo' &&
+        q.status === 'open' &&
+        !exclude.has(q.id) &&
+        ctx.cities.includes(q.city) &&
+        (!q.carOnly || ctx.carDay) &&
+        (!q.dateHint || overlaps(q.dateHint, ctx.day, ctx.until ?? ctx.day)),
+    )
+    .map((q) => ({ q, k: (q.dateHint ? 0 : 1) * 2 ** 32 + stableHash(`${ctx.day}/${q.id}`) }))
+    .sort((a, b) => a.k - b.k)
+    .map((x) => x.q);
+}
+
+/** "On the way: keep an eye out for…": 1–2 open photo quests that suit the day's answers. */
+export function onTheWay(quests: Quest[], ctx: DayContext, a: Answers, exclude = new Set<string>(), n = 2): Quest[] {
+  return openPhotoQuests(quests, ctx, exclude)
+    // Short by nature: time doesn't matter; weather, energy and who still do.
+    .filter((q) => fits(q, ctx, { ...a, time: 'full' }))
+    .slice(0, n);
+}
+
+/** Today's "keep an eye out for": one open photo quest here, the same all day, another tomorrow. */
+export function eyeOutFor(quests: Quest[], ctx: DayContext, exclude = new Set<string>()): Quest | undefined {
+  return openPhotoQuests(quests, ctx, exclude)[0];
 }
 
 // ---- Seed import ----

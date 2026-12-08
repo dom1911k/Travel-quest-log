@@ -92,7 +92,7 @@ export function albumPhotos(
     if (q.status !== 'done' || !q.doneAt) continue;
     const day = dayKey(q.doneAt);
     (q.photos ?? []).forEach((path, i) =>
-      out.push({ path, day, at: q.doneAt! + i, city: q.city !== 'any' ? q.city : cityOf(day), kind: 'quest', title: q.title, caption: q.note, questId: q.id }),
+      out.push({ path, day, at: q.doneAt! + i, city: q.city !== 'any' ? q.city : cityOf(day), kind: 'quest', title: q.title, caption: q.note, questId: q.id, collectionId: q.collectionId }),
     );
   }
   for (const m of moments) {

@@ -7,7 +7,8 @@ import { openViewerAt } from '../components/PhotoViewer';
 import { CollectionsList } from './CollectionScreen';
 import { firstPhotos, wall, type AlbumDay, type Chapter, type Entry } from '../lib/album';
 import { useAlbum, type Album } from '../lib/useAlbum';
-import { cityName } from '../lib/trip';
+import { cityName, type Quest } from '../lib/trip';
+import { DoneSheet } from '../components/DoneSheet';
 
 type View = 'story' | 'wall' | 'collections';
 // Remembered while the app runs, like the Quests filters.
@@ -172,19 +173,7 @@ function EntryView({ e, open, nav, album }: { e: Entry; open: (p: string) => voi
       </div>
     );
   }
-  if (e.kind === 'quest') {
-    const q = e.quest;
-    return (
-      <div className="rounded-2xl border border-line bg-paper p-3">
-        <button onClick={() => nav.open('quest', { id: q.id })} className="block w-full text-left">
-          <span className="block font-display text-[17px] leading-snug">{q.title}</span>
-          {q.note && <span className="mt-0.5 block text-[15px] text-ink-soft">“{q.note}”</span>}
-          <span className="mt-0.5 block text-[12px] text-ink-faint">Quest · {TIME.format(new Date(e.at))}</span>
-        </button>
-        <Thumbs paths={q.photos ?? []} open={open} />
-      </div>
-    );
-  }
+  if (e.kind === 'quest') return <QuestEntry q={e.quest} at={e.at} open={open} nav={nav} />;
   const m = e.moment;
   const linked = (m.questId && album.quests.find((q) => q.id === m.questId)?.title) || (m.collectionId && album.collections.find((c) => c.id === m.collectionId)?.title);
   return (
@@ -195,6 +184,26 @@ function EntryView({ e, open, nav, album }: { e: Entry; open: (p: string) => voi
         {TIME.format(new Date(m.at))}
       </p>
       <Thumbs paths={m.photos} open={open} />
+    </div>
+  );
+}
+
+function QuestEntry({ q, at, open, nav }: { q: Quest; at: number; open: (p: string) => void; nav: Nav }) {
+  const [editing, setEditing] = useState(false);
+  return (
+    <div className="rounded-2xl border border-line bg-paper p-3">
+      <button onClick={() => nav.open('quest', { id: q.id })} className="block w-full text-left">
+        <span className="block font-display text-[17px] leading-snug">{q.title}</span>
+        {q.note && <span className="mt-0.5 block text-[15px] text-ink-soft">“{q.note}”</span>}
+        <span className="mt-0.5 block text-[12px] text-ink-faint">Quest · {TIME.format(new Date(at))}</span>
+      </button>
+      <Thumbs paths={q.photos ?? []} open={open} />
+      {!q.note && (
+        <button onClick={() => setEditing(true)} className="mt-1 -ml-1 min-h-10 rounded-lg px-1 text-[14px] font-semibold text-indigo active:bg-indigo-soft">
+          Add a line
+        </button>
+      )}
+      {editing && <DoneSheet quest={q} onClose={() => setEditing(false)} />}
     </div>
   );
 }

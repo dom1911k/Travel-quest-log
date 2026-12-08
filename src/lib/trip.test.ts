@@ -13,6 +13,8 @@ import {
   isWorkday,
   lastDone,
   mergeQuests,
+  eyeOutFor,
+  onTheWay,
   stayOn,
   suggest,
   tripFromSeed,
@@ -219,6 +221,54 @@ describe('solo or with Risa', () => {
       for (const s of suggest(quests, ctx, a('risa'))) expect(s.with).not.toBe('solo');
       for (const s of suggest(quests, ctx, a('solo'))) expect(s.with).not.toBe('risa');
     }
+  });
+});
+
+describe('photo quests along the way', () => {
+  const dry: Answers = { weather: 'dry', energy: 'medium', time: '1h', who: 'solo' };
+  const all = mergeQuests([], (seed as Seed).quests!).quests;
+
+  it('never take a place among the main suggestions', () => {
+    for (const city of ['tokyo', 'kagoshima', 'kirishima', 'miyazaki', 'beppu', 'yufuin', 'shonan', 'karuizawa']) {
+      for (let i = 1; i <= 20; i++) {
+        const r = suggest(all, { day: '2026-12-20', cities: [city], carDay: true }, dry, seeded(i));
+        expect(r.filter((x) => x.category === 'photo')).toEqual([]);
+      }
+    }
+    // Even when the city has nothing else.
+    const onlyPhoto = [q({ id: 'p1', category: 'photo' }), q({ id: 'p2', category: 'photo' }), q({ id: 'w', city: 'any', category: 'wildcard' })];
+    expect(suggest(onlyPhoto, { day: '2026-12-15', cities: ['kagoshima'], carDay: false }, dry, seeded()).map((x) => x.id)).toEqual(['w']);
+  });
+
+  it('come along as one or two open photo quests for the city that suit the day', () => {
+    const ctx = { day: '2026-12-26', cities: ['beppu'], carDay: false };
+    const r = onTheWay(all, ctx, dry);
+    expect(r.length).toBe(2);
+    expect(r.every((x) => x.category === 'photo' && x.city === 'beppu')).toBe(true);
+    // Rain leaves out the dry-only ones; done ones never come.
+    const wet = onTheWay(all, ctx, { ...dry, weather: 'rain' }, new Set(), 10);
+    expect(wet.every((x) => x.weather !== 'dry')).toBe(true);
+    const done = all.map((x) => (x.id === r[0].id ? { ...x, status: 'done' as const } : x));
+    expect(onTheWay(done, ctx, dry).map((x) => x.id)).not.toContain(r[0].id);
+  });
+
+  it("today's keep-an-eye-out stays the same all day and changes over the days", () => {
+    const ctx = (day: string) => ({ day, cities: ['tokyo'], carDay: false });
+    const a = eyeOutFor(all, ctx('2026-12-11'))!;
+    expect(a.category).toBe('photo');
+    expect(a.city).toBe('tokyo');
+    expect(eyeOutFor([...all].reverse(), ctx('2026-12-11'))!.id).toBe(a.id);
+    expect(eyeOutFor(all, ctx('2026-12-11'))!.id).toBe(a.id);
+    const days = ['2026-12-10', '2026-12-11', '2026-12-12', '2026-12-13', '2027-01-08', '2027-01-09'];
+    expect(new Set(days.map((d) => eyeOutFor(all, ctx(d))!.id)).size).toBeGreaterThan(1);
+  });
+
+  it('keep an eye out for nothing once the city has none left', () => {
+    const doneAll = all.map((x) => (x.category === 'photo' && x.city === 'karuizawa' ? { ...x, status: 'done' as const } : x));
+    expect(eyeOutFor(doneAll, { day: '2027-01-05', cities: ['karuizawa'], carDay: false })).toBeUndefined();
+    // Car-only and date-bound ones only on their days.
+    const kir = eyeOutFor(all.filter((x) => x.carOnly || x.city !== 'kirishima'), { day: '2026-12-19', cities: ['kirishima'], carDay: false });
+    expect(kir).toBeUndefined();
   });
 });
 

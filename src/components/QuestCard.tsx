@@ -1,5 +1,10 @@
+import { useState } from 'react';
 import { Bath, Camera, Check, Compass, Landmark, MapPin, Mountain, ShoppingBag, UtensilsCrossed, type LucideIcon } from 'lucide-react';
 import { cityName, WITH_LABEL, type Category, type Quest, type With } from '../lib/trip';
+import { markDone } from '../lib/db';
+import { takePhoto } from '../lib/photos';
+import { lightTap } from '../lib/haptics';
+import { toast } from './Toast';
 
 export const CATEGORY_ICON: Record<Category, LucideIcon> = {
   food: UtensilsCrossed,
@@ -53,12 +58,42 @@ export function QuestCard({ q, why = false, showCity = false, onClick }: { q: Qu
       </span>
     </div>
   );
-  return onClick ? (
-    <button onClick={onClick} className="block w-full rounded-2xl border border-line bg-paper p-3.5 text-left active:bg-line/40">
-      {body}
+  if (!onClick) return body;
+  const quick = q.category === 'photo' && q.status === 'open';
+  return (
+    <div className="flex items-stretch rounded-2xl border border-line bg-paper">
+      <button onClick={onClick} className="block min-w-0 flex-1 rounded-2xl p-3.5 text-left active:bg-line/40">
+        {body}
+      </button>
+      {quick && <QuickShot q={q} />}
+    </div>
+  );
+}
+
+/** On an open photo quest: take the photo and it's done, in one go. The line can come later. */
+function QuickShot({ q }: { q: Quest }) {
+  const [busy, setBusy] = useState(false);
+  const shoot = async () => {
+    setBusy(true);
+    try {
+      const s = await takePhoto();
+      if (!s) return;
+      await markDone(q.id, undefined, [s.path]);
+      lightTap();
+      toast('Done. It’s in the Album');
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <button
+      onClick={() => void shoot()}
+      disabled={busy}
+      aria-label={`Take the photo for “${q.title}” and mark it done`}
+      className="flex w-14 shrink-0 items-center justify-center rounded-r-2xl border-l border-line text-indigo active:bg-indigo-soft disabled:opacity-40"
+    >
+      <Camera size={21} />
     </button>
-  ) : (
-    body
   );
 }
 

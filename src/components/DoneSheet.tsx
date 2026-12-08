@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Sheet } from './Sheet';
 import { Button } from './ui';
 import { PhotoStrip } from './PhotoStrip';
+import { CollectionChips } from './CollectionChips';
 import { toast } from './Toast';
 import { markDone } from '../lib/db';
 import { takePhoto } from '../lib/photos';
@@ -15,6 +16,7 @@ import type { Quest } from '../lib/trip';
 export function DoneSheet({ quest, onClose }: { quest: Quest; onClose: () => void }) {
   const [note, setNote] = useState(quest.note ?? '');
   const [photos, setPhotos] = useState<string[]>(quest.photos ?? []);
+  const [collection, setCollection] = useState<string | undefined>(quest.collectionId);
   const asked = useRef(false);
 
   useEffect(() => {
@@ -25,7 +27,7 @@ export function DoneSheet({ quest, onClose }: { quest: Quest; onClose: () => voi
 
   const save = async () => {
     const first = quest.status !== 'done';
-    await markDone(quest.id, note, photos);
+    await markDone(quest.id, note, photos, photos.length ? (collection ?? null) : null);
     if (first) {
       lightTap();
       toast('Added to the Album');
@@ -37,6 +39,7 @@ export function DoneSheet({ quest, onClose }: { quest: Quest; onClose: () => voi
     <Sheet title="Done" onClose={onClose}>
       <p className="text-[15px] text-ink-soft">{quest.title}</p>
       <PhotoStrip photos={photos} onChange={setPhotos} addLabel="Photos (optional)" />
+      {photos.length > 0 && <CollectionChips value={collection} onChange={setCollection} />}
       <input
         value={note}
         onChange={(e) => setNote(e.target.value)}
