@@ -21,6 +21,7 @@ import { SitScreen } from './screens/SitScreen';
 import { BlockedAppsScreen, MeditationAppsScreen } from './screens/BlockedAppsScreen';
 import { GuardSettingsScreen } from './screens/GuardSettingsScreen';
 import { GuardLogScreen } from './screens/GuardLogScreen';
+import { GuardHealthScreen } from './screens/GuardHealthScreen';
 import { Guard, type NativePage } from './lib/guard';
 import { scrollToWhenReady, useReminderMirror } from './lib/reminder';
 import { useEveningPalette } from './lib/evening';
@@ -45,6 +46,7 @@ export type Page =
   | 'blockedApps'
   | 'guardSettings'
   | 'guardLog'
+  | 'guardHealth'
   | 'giveMeADay'
   | 'quest'
   | 'city'
@@ -193,6 +195,7 @@ export function App() {
   else if (page === 'blockedApps') content = <BlockedAppsScreen nav={nav} />;
   else if (page === 'guardSettings') content = <GuardSettingsScreen nav={nav} />;
   else if (page === 'guardLog') content = <GuardLogScreen nav={nav} />;
+  else if (page === 'guardHealth') content = <GuardHealthScreen nav={nav} />;
   else if (page === 'giveMeADay') content = <GiveMeADayScreen nav={nav} forTomorrow={params.for === 'tomorrow'} />;
   else if (page === 'quest') content = <QuestScreen nav={nav} id={params.id} />;
   else if (page === 'city') content = <CityScreen nav={nav} />;

@@ -7,8 +7,10 @@ import { Guard, type GuardState } from '../lib/guard';
 import { clock, countdown } from '../lib/format';
 
 /** The evening window, plus a warning when the guard is off. */
-export function WindowCard({ state, setState, refresh, now, nav }: {
+export function WindowCard({ state, setState, refresh, now, nav, health }: {
   state: GuardState | null;
+  /** Guard health: one calm line when something required has been missing for over an hour. */
+  health?: string | null;
   setState: (s: GuardState) => void;
   refresh: () => Promise<void>;
   now: number;
@@ -32,6 +34,12 @@ export function WindowCard({ state, setState, refresh, now, nav }: {
         <button onClick={() => nav.open('setup')} className="flex w-full items-start gap-2 rounded-xl bg-washi p-3 text-left text-[14px] text-ink-soft">
           <TriangleAlert size={18} className="mt-0.5 shrink-0 text-ink-faint" />
           The guard is off: Accessibility isn't on, so nothing is blocked. Tap to set it up.
+        </button>
+      )}
+      {health && (
+        <button onClick={() => nav.open('guardHealth')} className="flex w-full items-start gap-2.5 text-left text-[14px] text-ink-soft active:opacity-70">
+          <span className="mt-[7px] h-2 w-2 shrink-0 rounded-full bg-kin" />
+          <span>{health} Guard health shows how to fix it.</span>
         </button>
       )}
       <div className="flex items-start gap-3">

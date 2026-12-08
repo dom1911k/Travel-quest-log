@@ -9,7 +9,9 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.annotation.SuppressLint
 import android.os.Build
+import android.os.PowerManager
 import android.os.Process
 import android.provider.MediaStore
 import android.provider.Settings
@@ -56,6 +58,10 @@ class GuardPlugin : Plugin() {
         r.put("accessibilityRunning", GuardAccessibilityService.running)
         r.put("deviceAdmin", ctx.getSystemService(DevicePolicyManager::class.java).isAdminActive(adminComponent(ctx)))
         r.put("overlay", Settings.canDrawOverlays(ctx))
+        // Guard health: reminders, exact reminder times, and the battery exemption.
+        r.put("notificationsAllowed", NotificationManagerCompat.from(ctx).areNotificationsEnabled())
+        r.put("exactAlarms", TodoReminders.exactAllowed(ctx))
+        r.put("batteryUnrestricted", ctx.getSystemService(PowerManager::class.java)?.isIgnoringBatteryOptimizations(ctx.packageName) == true)
         r.put("sdk", Build.VERSION.SDK_INT)
         r.put("device", "${Build.MANUFACTURER} ${Build.MODEL}")
         r.put("version", try {
@@ -67,6 +73,7 @@ class GuardPlugin : Plugin() {
     }
 
     @PluginMethod
+    @SuppressLint("BatteryLife")
     fun openSetting(call: PluginCall) {
         val kind = call.getString("kind") ?: return call.reject("kind missing")
         val pkgUri = Uri.parse("package:${ctx.packageName}")
@@ -98,6 +105,19 @@ class GuardPlugin : Plugin() {
             )
             "overlay" -> listOf(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, pkgUri))
             "appInfo" -> listOf(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkgUri))
+            "appNotifications" -> listOf(
+                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, ctx.packageName),
+                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkgUri),
+            )
+            "exactAlarms" -> listOfNotNull(
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, pkgUri) else null,
+                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkgUri),
+            )
+            // A sideloaded app for one phone: asking directly is fine (Android shows a yes/no dialog).
+            "battery" -> listOf(
+                Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, pkgUri),
+                Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS),
+            )
             else -> return call.reject("unknown kind $kind")
         }
         for (i in attempts) {

@@ -11,12 +11,18 @@ export interface GuardStatus {
   accessibilityRunning: boolean;
   deviceAdmin: boolean;
   overlay: boolean;
+  /** Notifications allowed for the app (reminders). */
+  notificationsAllowed: boolean;
+  /** Exact alarms allowed (to-do reminder times on the minute). */
+  exactAlarms: boolean;
+  /** Battery usage unrestricted (recommended). */
+  batteryUnrestricted: boolean;
   sdk: number;
   device: string;
   version: string;
 }
 
-export type SettingKind = 'usage' | 'notifications' | 'accessibility' | 'admin' | 'overlay' | 'appInfo';
+export type SettingKind = 'usage' | 'notifications' | 'accessibility' | 'admin' | 'overlay' | 'appInfo' | 'appNotifications' | 'exactAlarms' | 'battery';
 
 export interface InstalledApp {
   pkg: string;
@@ -319,13 +325,17 @@ export const isNative = Capacitor.isNativePlatform();
 const webStub: GuardPlugin = {
   async getStatus() {
     return {
-      usageAccess: false,
-      notificationAccess: false,
-      notificationListenerConnected: false,
-      accessibility: false,
-      accessibilityRunning: false,
+      // A browser has no Android permissions; this mix shows each state on Guard health.
+      usageAccess: true,
+      notificationAccess: true,
+      notificationListenerConnected: true,
+      accessibility: true,
+      accessibilityRunning: true,
       deviceAdmin: false,
       overlay: false,
+      notificationsAllowed: true,
+      exactAlarms: false,
+      batteryUnrestricted: false,
       sdk: 0,
       device: 'Browser',
       version: 'web',

@@ -15,6 +15,8 @@
   --color-matcha: #6b7a4b;
   /* Muted red: destructive actions and "this won't work" notes. */
   --color-beni: #9b4a3c;
+  /* Amber: "something needs a look" (guard health), never alarming. */
+  --color-kin: #b07a1c;
   /* Fixed, never flipped by the evening palette: overlays on photos, the viewer. */
   --color-sumi: #1b1916;
   --color-shiro: #fbf8f1;
@@ -38,6 +40,7 @@ html.evening {
   --color-indigo-soft: #2e3448;
   --color-matcha: #a9b880;
   --color-beni: #d58f7f;
+  --color-kin: #e0b45a;
   color-scheme: dark;
 }
 html.evening .bg-white {

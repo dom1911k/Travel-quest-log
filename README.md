@@ -25,7 +25,8 @@ Quest data and the itinerary live in [`seed-quests.json`](seed-quests.json).
 | Round 4 · A | Your own to-dos, each with its own rhythm and reminder | ✅ |
 | Round 4 · B | Ending the trip: end the guard on the last day, Back home with the trip book and a checklist | ✅ |
 | Round 4 · C+D | Fewer, better choices: a shortlist per stay, one suggestion at a time, Not for me; small fixes | ✅ |
-| Round 5 · A | Lock the rules: nothing can be loosened for 3, 7 or 14 days, or until the trip ends | ✅ this build |
+| Round 5 · A | Lock the rules: nothing can be loosened for 3, 7 or 14 days, or until the trip ends | ✅ |
+| Round 5 · B | Guard health: a status dot on Today, one page with a Fix button for each permission | ✅ this build (frozen for the trip: bug fixes only) |
 
 ---
 
@@ -366,6 +367,27 @@ The habit strip is now yours: **Settings → To-dos**.
   export, and comes back with an import (only if it's still running, and never past the
   trip end). Today's guard card shows a small *"Rules: locked until …"* line; the guard log
   records each lock.
+
+## Round 5, part B: guard health
+
+- **A small dot in Today's header**, next to the camera: faint when everything is fine, amber
+  when something required is missing. Tap it for **Guard health**.
+- **Guard health** lists, each with its status and a **Fix** button that opens the right page in
+  Android settings:
+  - Accessibility service running (required: it shows the block screen)
+  - Usage access, Notification access (required for sit detection)
+  - Device admin (required for escape protection)
+  - Notifications allowed (needed for reminders)
+  - Exact alarms (needed only while a to-do has a remind time; otherwise "Not needed")
+  - Battery unrestricted (recommended, never amber). Fix asks Android directly, with its
+    yes/no dialog.
+- It's checked every time the app opens or comes back to the front.
+- **If a required item has been missing for more than an hour**, Today's guard card shows one
+  calm line about it ("Device admin is off, so the app can be uninstalled on a whim."), which
+  opens Guard health.
+- The big **Guard setup** card on Today now only shows while nothing is set up yet (a fresh
+  install). Later gaps are Guard health's job, so a brief hiccup (say, after an update) doesn't
+  turn Today into an alarm.
 
 ## Testing on the Pixel
 

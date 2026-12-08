@@ -15,7 +15,9 @@ import { QuestCard } from '../components/QuestCard';
 import { DoneSheet } from '../components/DoneSheet';
 import { QuickAddSheet } from '../components/QuickAddSheet';
 import { CaptureButton, CaptureHint } from '../components/Moment';
-import { permissions, requiredDone, useGuardStatus } from '../lib/useGuardStatus';
+import { permissions } from '../lib/useGuardStatus';
+import { useHealth } from '../lib/useHealth';
+import { calmLine } from '../lib/health';
 import { useGuardState, useTick } from '../lib/useGuardState';
 import { useDayRecord, useQuests, useToday, useTrip } from '../lib/useToday';
 import { mapsHref } from '../lib/maps';
@@ -28,7 +30,7 @@ import { ago, cityName, eyeOutFor, isLongHike, isOnsen, lastDone, type Category,
 const DATE = new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
 
 export function TodayScreen({ nav }: { nav: Nav }) {
-  const { status } = useGuardStatus();
+  const { status, health, long } = useHealth();
   const { state, setState, refresh } = useGuardState();
   const t = useToday();
   const quests = useQuests();
@@ -44,6 +46,10 @@ export function TodayScreen({ nav }: { nav: Nav }) {
 
   const perms = status ? permissions(status).filter((p) => !p.optional) : [];
   const switchesOn = perms.filter((p) => p.ok && !p.warn).length;
+  // The setup card is for a guard that isn't set up at all; later gaps are Guard health's (the
+  // dot at once, a calm line after an hour). The card's own warning already covers Accessibility off.
+  const notSetUp = perms.length > 0 && switchesOn === 0;
+  const healthLine = calmLine(state && !state.guardOn ? long.filter((r) => r.key !== 'accessibility') : long);
 
   if (!t) return <Screen title="Today"><Skeleton blocks={['h-32', 'h-24', 'h-20']} /></Screen>;
   const { today, tomorrow } = t;
@@ -118,7 +124,7 @@ export function TodayScreen({ nav }: { nav: Nav }) {
     ),
     window: (
       <>
-      <WindowCard state={state} setState={setState} refresh={refresh} now={now} nav={nav} />
+      <WindowCard state={state} setState={setState} refresh={refresh} now={now} nav={nav} health={healthLine} />
       </>
     ),
     tomorrow: (
@@ -167,6 +173,15 @@ export function TodayScreen({ nav }: { nav: Nav }) {
   return (
     <Screen title={today.overridden ? today.label : cityName(today.city)} subtitle={subtitle} right={
         <div className="mt-1 flex items-center gap-1">
+          {health && (
+            <button
+              onClick={() => nav.open('guardHealth')}
+              aria-label={health.amber ? 'Guard health: something needs a look' : 'Guard health: all set'}
+              className="flex h-12 w-9 items-center justify-center rounded-full active:bg-line/60"
+            >
+              <span className={`rounded-full ${health.amber ? 'h-3 w-3 bg-kin ring-4 ring-kin/20' : 'h-2 w-2 bg-ink-faint/35'}`} />
+            </button>
+          )}
           <CaptureButton />
           <button onClick={() => nav.open('settings')} aria-label="Settings" className="flex h-12 w-12 items-center justify-center rounded-full text-ink-soft active:bg-line/60">
             <Settings size={23} />
@@ -176,7 +191,7 @@ export function TodayScreen({ nav }: { nav: Nav }) {
     >
       <CaptureHint />
       <UpdateNotice />
-      {status && !requiredDone(status) && (
+      {notSetUp && (
         <Card>
           <div className="flex items-start gap-3">
             <ShieldCheck size={24} className="text-ink-faint" />
