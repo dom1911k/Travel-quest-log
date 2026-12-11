@@ -10,6 +10,7 @@ import { useAlbum, type Album } from '../lib/useAlbum';
 import { cityName, type Quest } from '../lib/trip';
 import { DoneSheet } from '../components/DoneSheet';
 import { MomentSheet } from '../components/Moment';
+import { GalleryButton } from '../components/Moment';
 
 type View = 'story' | 'wall' | 'collections';
 // Remembered while the app runs, like the Quests filters.
@@ -50,9 +51,12 @@ export function AlbumScreen({ nav }: { nav: Nav }) {
     <Screen
       title="Album"
       right={
-        <button onClick={() => nav.open('review')} className="mt-1 flex min-h-11 items-center gap-1.5 rounded-full px-3 text-[14px] font-semibold text-indigo active:bg-indigo-soft">
-          <CalendarDays size={17} /> This week
-        </button>
+        <div className="mt-1 flex items-center gap-1">
+          <button onClick={() => nav.open('review')} className="flex min-h-11 items-center gap-1.5 rounded-full px-3 text-[14px] font-semibold text-indigo active:bg-indigo-soft">
+            <CalendarDays size={17} /> This week
+          </button>
+          <GalleryButton />
+        </div>
       }
     >
       <div className="flex gap-1 rounded-full bg-line/60 p-1">

@@ -177,8 +177,9 @@ Never uninstall to update: that deletes the data.
   moment. The first is the cover; press and hold a photo to make another the cover or remove it.
   The gallery picker takes several at once.
 - **Moments:** the round camera button on Today opens the camera straight away; after the shot
-  there's an optional line, more photos, and Save. Press and hold the button to pick from the
-  gallery instead. A moment keeps its day, time and city, and can belong to a quest or a
+  there's an optional line, more photos, and Save. The gallery button next to it (also in the
+  Album's header) adds photos you already took: up to six become one moment, filed under the day
+  the first one was taken. A moment keeps its day, time and city, and can belong to a quest or a
   collection.
 - **Photo of the day:** the star in the photo viewer. One per day; starring another moves it.
   The evening reminder mentions it when the day has photos but none is starred.
@@ -259,8 +260,6 @@ Never uninstall to update: that deletes the data.
   button; the action that deletes or ends something is the quiet one, in muted red.
 - **Undo** for 5 seconds on the toast after marking a quest done, deleting a moment (edit it from
   the Album, then the bin) or removing a photo. Undo brings back its photos and star too.
-- **Capture button:** until you first hold it, a line under it says "Tap for camera · hold for
-  gallery". After the first hold it never shows again.
 - **Today follows the day.** Morning (04:00–11:00): the sit first, then today's one thing.
   Daytime: the one thing first. From 18:00: one **This evening** card at the top with the journal
   page, tomorrow's one thing and starring today's photo. The evening reminder lands there.

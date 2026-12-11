@@ -1,13 +1,13 @@
 import { useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Camera, Trash2 } from 'lucide-react';
+import { Camera, ImagePlus, Trash2 } from 'lucide-react';
 import { Sheet } from './Sheet';
 import { Button } from './ui';
-import { PhotoStrip, usePress } from './PhotoStrip';
+import { PhotoStrip } from './PhotoStrip';
 import { CollectionChips } from './CollectionChips';
 import { toast } from './Toast';
-import { db, deleteMoment, saveMoment, setMeta } from '../lib/db';
-import { chapterKey, type Moment } from '../lib/album';
+import { db, deleteMoment, saveMoment } from '../lib/db';
+import { MAX_PHOTOS, chapterKey, type Moment } from '../lib/album';
 import { pickPhotos, takePhoto, type Shot } from '../lib/photos';
 import { lightTap } from '../lib/haptics';
 import { cityName, dayKey } from '../lib/trip';
@@ -114,33 +114,37 @@ export function MomentSheet({ initial = [], moment, collectionId, onClose }: { i
   );
 }
 
-/** The round camera button: tap for the camera, press and hold for the gallery. */
-const HELD = 'captureHeld';
-
-/** Under the capture button until it has been held once: how to reach the gallery. */
-export function CaptureHint() {
-  const held = useLiveQuery(() => db.meta.get(HELD).then((m) => !!m?.value), [], true);
-  if (held) return null;
-  return <p className="-mt-3 mb-1 pr-1 text-right text-[13px] text-ink-faint">Tap for camera · hold for gallery</p>;
-}
-
+/** The round camera button: opens the camera, then the moment sheet. */
 export function CaptureButton({ collectionId, className = '' }: { collectionId?: string; className?: string }) {
   const [shots, setShots] = useState<Shot[] | null>(null);
-  const press = usePress(
-    () => void takePhoto().then((s) => s && setShots([s])),
-    () => {
-      void setMeta(HELD, true);
-      void pickPhotos(6).then((s) => s.length && setShots(s));
-    },
-  );
   return (
     <>
       <button
-        {...press}
-        aria-label="Capture a moment (hold for the gallery)"
-        className={`flex h-12 w-12 shrink-0 select-none items-center justify-center rounded-full bg-indigo text-paper shadow-sm active:bg-indigo/85 ${className}`}
+        onClick={() => void takePhoto().then((s) => s && setShots([s]))}
+        aria-label="Take a photo"
+        className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-indigo text-paper shadow-sm active:bg-indigo/85 ${className}`}
       >
         <Camera size={22} />
+      </button>
+      {shots && <MomentSheet initial={shots} collectionId={collectionId} onClose={() => setShots(null)} />}
+    </>
+  );
+}
+
+/**
+ * Photos you already took: opens the gallery, up to six become one moment, filed under the day
+ * the first was taken.
+ */
+export function GalleryButton({ collectionId, className = '' }: { collectionId?: string; className?: string }) {
+  const [shots, setShots] = useState<Shot[] | null>(null);
+  return (
+    <>
+      <button
+        onClick={() => void pickPhotos(MAX_PHOTOS).then((s) => s.length && setShots(s))}
+        aria-label="Add photos from the gallery"
+        className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-full border border-indigo/40 text-indigo active:bg-indigo-soft ${className}`}
+      >
+        <ImagePlus size={22} />
       </button>
       {shots && <MomentSheet initial={shots} collectionId={collectionId} onClose={() => setShots(null)} />}
     </>

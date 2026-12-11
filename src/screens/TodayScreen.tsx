@@ -14,7 +14,7 @@ import { BackHome } from './BackHome';
 import { QuestCard } from '../components/QuestCard';
 import { DoneSheet } from '../components/DoneSheet';
 import { QuickAddSheet } from '../components/QuickAddSheet';
-import { CaptureButton, CaptureHint } from '../components/Moment';
+import { CaptureButton, GalleryButton } from '../components/Moment';
 import { permissions } from '../lib/useGuardStatus';
 import { useHealth } from '../lib/useHealth';
 import { calmLine } from '../lib/health';
@@ -182,6 +182,7 @@ export function TodayScreen({ nav }: { nav: Nav }) {
               <span className={`rounded-full ${health.amber ? 'h-3 w-3 bg-kin ring-4 ring-kin/20' : 'h-2 w-2 bg-ink-faint/35'}`} />
             </button>
           )}
+          <GalleryButton />
           <CaptureButton />
           <button onClick={() => nav.open('settings')} aria-label="Settings" className="flex h-12 w-12 items-center justify-center rounded-full text-ink-soft active:bg-line/60">
             <Settings size={23} />
@@ -189,7 +190,6 @@ export function TodayScreen({ nav }: { nav: Nav }) {
         </div>
       }
     >
-      <CaptureHint />
       <UpdateNotice />
       {notSetUp && (
         <Card>
