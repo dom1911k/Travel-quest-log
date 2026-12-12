@@ -32,8 +32,13 @@ object BackupPlan {
     fun toDelete(files: List<File>, keep: Int = KEEP): List<File> =
         files.sortedWith(compareByDescending<File> { it.at }.thenByDescending { it.name }).drop(keep)
 
-    fun fileName(now: Long, zone: ZoneId): String =
-        "japan-quest-" + DateTimeFormatter.ofPattern("yyyy-MM-dd-HHmm").withZone(zone).format(Instant.ofEpochMilli(now)) + ".json"
+    fun fileName(now: Long, zone: ZoneId, prefix: String = DAILY): String =
+        prefix + DateTimeFormatter.ofPattern("yyyy-MM-dd-HHmm").withZone(zone).format(Instant.ofEpochMilli(now)) + ".json"
+
+    /** The daily backups: rotated, the newest [KEEP] kept. */
+    const val DAILY = "japan-quest-"
+    /** Round 6: written once before the album update. Listed with the others, never rotated away. */
+    const val PRE_PHOTOS = "pre-photos-"
 }
 
 /**
@@ -74,7 +79,7 @@ object Backups {
     }
 
     /** Writes a backup now from the given web tables (JSON of the export's `web` part). */
-    fun write(ctx: Context, web: String, now: Long = System.currentTimeMillis()): String = synchronized(lock) {
+    fun write(ctx: Context, web: String, now: Long = System.currentTimeMillis(), prefix: String = BackupPlan.DAILY): String = synchronized(lock) {
         try {
             val version = runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull()
             val doc = JSONObject()
@@ -85,7 +90,7 @@ object Backups {
                 .put("automatic", true)
                 .put("web", JSONObject(web))
                 .put("native", DataTransfer.nativeJson(ctx))
-            val name = BackupPlan.fileName(now, ZoneId.systemDefault())
+            val name = BackupPlan.fileName(now, ZoneId.systemDefault(), prefix)
             val cr = ctx.contentResolver
             val values = ContentValues().apply {
                 put(MediaStore.MediaColumns.DISPLAY_NAME, name)
@@ -117,7 +122,7 @@ object Backups {
         ctx.contentResolver.query(collection, projection, "${MediaStore.MediaColumns.RELATIVE_PATH}=?", arrayOf(FOLDER), null)?.use { c ->
             while (c.moveToNext()) {
                 val name = c.getString(1) ?: continue
-                if (!name.startsWith("japan-quest-") || !name.endsWith(".json")) continue
+                if (!(name.startsWith(BackupPlan.DAILY) || name.startsWith(BackupPlan.PRE_PHOTOS)) || !name.endsWith(".json")) continue
                 out += BackupPlan.File(c.getLong(0), name, c.getLong(2) * 1000) to c.getLong(3)
             }
         }
@@ -127,7 +132,8 @@ object Backups {
     fun uriOf(id: Long): Uri = ContentUris.withAppendedId(collection, id)
 
     private fun rotate(ctx: Context) {
-        for (f in BackupPlan.toDelete(list(ctx).map { it.first })) runCatching { ctx.contentResolver.delete(uriOf(f.id), null, null) }
+        val daily = list(ctx).map { it.first }.filter { it.name.startsWith(BackupPlan.DAILY) }
+        for (f in BackupPlan.toDelete(daily)) runCatching { ctx.contentResolver.delete(uriOf(f.id), null, null) }
     }
 
     fun json(ctx: Context): JSONObject {

@@ -2,7 +2,7 @@ import { Capacitor } from '@capacitor/core';
 import { Directory, Filesystem } from '@capacitor/filesystem';
 import { Share } from '@capacitor/share';
 import { Guard, isNative } from './guard';
-import { getMeta, setMeta } from './db';
+import { getMeta, noteShot, setMeta } from './db';
 import { toast } from '../components/Toast';
 import { thumbPath } from './photoPaths';
 
@@ -46,7 +46,11 @@ function browserPick(camera: boolean, multiple: boolean): Promise<Shot[]> {
  * "Japan Quest", and smaller in the app for its screens. Null if you backed out.
  */
 export async function takePhoto(): Promise<Shot | null> {
-  if (!isNative) return (await browserPick(true, false))[0] ?? null;
+  if (!isNative) {
+    const s = (await browserPick(true, false))[0] ?? null;
+    if (s) noteShot(s.path, s.takenAt, 'camera');
+    return s;
+  }
   try {
     const r = await Guard.takePhoto();
     if (r.cancelled || !r.path) return null;
@@ -54,7 +58,9 @@ export async function takePhoto(): Promise<Shot | null> {
       await setMeta('galleryNoticeShown', true);
       toast('Couldn’t save to the gallery this time. The photo is safe in the app.', 5000);
     }
-    return { path: r.path, takenAt: r.takenAt ?? Date.now() };
+    const shot = { path: r.path, takenAt: r.takenAt ?? Date.now() };
+    noteShot(shot.path, shot.takenAt, 'camera');
+    return shot;
   } catch (e) {
     toast(`The camera didn’t open: ${String(e instanceof Error ? e.message : e)}`, 4000);
     return null;
@@ -64,10 +70,13 @@ export async function takePhoto(): Promise<Shot | null> {
 /** Picks up to `max` photos from the gallery (app copies only; no duplicates in the gallery). */
 export async function pickPhotos(max: number): Promise<Shot[]> {
   if (max <= 0) return [];
-  if (!isNative) return (await browserPick(false, max > 1)).slice(0, max);
-  const r = await Guard.pickPhotos({ max });
-  if (r.failed) toast(`${r.failed} photo${r.failed > 1 ? 's' : ''} couldn’t be read.`, 3000);
-  return r.photos;
+  const list = !isNative ? (await browserPick(false, max > 1)).slice(0, max) : await (async () => {
+    const r = await Guard.pickPhotos({ max });
+    if (r.failed) toast(`${r.failed} photo${r.failed > 1 ? 's' : ''} couldn’t be read.`, 3000);
+    return r.photos;
+  })();
+  for (const s of list) noteShot(s.path, s.takenAt, 'gallery');
+  return list;
 }
 
 // The app's files folder as a URI, looked up once: after that every src is worked out at once.

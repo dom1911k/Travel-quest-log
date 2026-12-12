@@ -58,11 +58,18 @@ export function PhotoStrip({
   onChange,
   onOpen,
   addLabel = 'Add photos',
+  removeLabel = 'Remove from here',
+  removeNote = 'Removing only takes it out of the app. A copy the camera saved stays in your gallery.',
+  noCover = false,
 }: {
   photos: string[];
   onChange?: (photos: string[]) => void;
   onOpen?: (index: number) => void;
   addLabel?: string;
+  removeLabel?: string;
+  removeNote?: string;
+  /** The order isn't kept (a quest's photos are in time order): no "Make it the cover". */
+  noCover?: boolean;
 }) {
   const [menu, setMenu] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -87,7 +94,7 @@ export function PhotoStrip({
             <Thumb
               key={p}
               path={p}
-              cover={i === 0 && photos.length > 1}
+              cover={!noCover && i === 0 && photos.length > 1}
               onTap={() => onOpen?.(i)}
               onLong={onChange ? () => setMenu(p) : undefined}
               className={i === 0 ? 'col-span-3 aspect-[4/3]' : 'aspect-square'}
@@ -95,7 +102,9 @@ export function PhotoStrip({
           ))}
         </div>
       )}
-      {onChange && photos.length > 1 && <p className="text-[13px] text-ink-faint">Press and hold a photo to make it the cover or remove it.</p>}
+      {onChange && photos.length > 1 && (
+        <p className="text-[13px] text-ink-faint">{noCover ? 'Press and hold a photo to remove it.' : 'Press and hold a photo to make it the cover or remove it.'}</p>
+      )}
       {onChange && room > 0 && (
         <div>
           {photos.length === 0 && <p className="mb-2 text-[14px] text-ink-soft">{busy ? 'Saving…' : addLabel}</p>}
@@ -112,7 +121,7 @@ export function PhotoStrip({
       {menu && onChange && (
         <Sheet title="This photo" onClose={() => setMenu(null)}>
           <PhotoThumb path={menu} className="h-48 w-full rounded-xl" />
-          {photos[0] !== menu && (
+          {!noCover && photos[0] !== menu && (
             <button
               onClick={() => {
                 onChange(makeCover(photos, menu));
@@ -132,9 +141,9 @@ export function PhotoStrip({
             }}
             className="flex min-h-12 w-full items-center rounded-xl px-2 text-left text-[16px] font-semibold text-ink-soft active:bg-line/40"
           >
-            Remove from here
+            {removeLabel}
           </button>
-          <p className="pb-3 text-[13px] text-ink-faint">Removing only takes it out of the app. A copy the camera saved stays in your gallery.</p>
+          <p className="pb-3 text-[13px] text-ink-faint">{removeNote}</p>
         </Sheet>
       )}
     </div>

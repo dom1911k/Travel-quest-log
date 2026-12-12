@@ -67,7 +67,7 @@ export function DataScreen({ nav }: { nav: Nav }) {
       title: `Restore the backup from ${when}?`,
       text: (
         <>
-          {b.web.quests.length} quests, {b.web.days.length} days, {b.web.moments?.length ?? 0} moments and {b.web.omiyage.length} omiyage
+          {b.web.quests.length} quests, {b.web.days.length} days, {b.web.photos ? `${b.web.photos.length} photos` : `${b.web.moments?.length ?? 0} moments`} and {b.web.omiyage.length} omiyage
           replace what's here now. Guard settings are merged; anything that loosens the guard waits 24 hours as usual.
         </>
       ),

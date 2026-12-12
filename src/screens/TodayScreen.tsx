@@ -21,7 +21,7 @@ import { calmLine } from '../lib/health';
 import { useGuardState, useTick } from '../lib/useGuardState';
 import { useDayRecord, useQuests, useToday, useTrip } from '../lib/useToday';
 import { mapsHref } from '../lib/maps';
-import { useAlbum } from '../lib/useAlbum';
+import { useDayPhotos } from '../lib/useAlbum';
 import { useTodos } from '../lib/useTodos';
 import { JOURNAL } from '../lib/todos';
 import { todaySections, type TodaySection } from '../lib/todayOrder';
@@ -36,7 +36,7 @@ export function TodayScreen({ nav }: { nav: Nav }) {
   const quests = useQuests();
   const rec = useDayRecord(t?.today.day ?? '');
   const tomorrowRec = useDayRecord(t?.tomorrow.day ?? '');
-  const album = useAlbum();
+  const dayPhotos = useDayPhotos(t?.today.day ?? '');
   const todos = useTodos(t?.today.day);
   const { trip } = useTrip();
   const lists = useShortlists();
@@ -71,7 +71,7 @@ export function TodayScreen({ nav }: { nav: Nav }) {
   const sections: Record<TodaySection, ReactNode> = {
     thisEvening: (
       <div id="evening" className="scroll-mt-4">
-        <ThisEvening today={today} tomorrow={tomorrow} rec={rec} tomorrowThing={tomorrowThing} photos={album?.dayPhotos(today.day) ?? []} journal={journal} nav={nav} />
+        <ThisEvening today={today} tomorrow={tomorrow} rec={rec} tomorrowThing={tomorrowThing} photos={dayPhotos ?? []} journal={journal} nav={nav} />
       </div>
     ),
     thing: (

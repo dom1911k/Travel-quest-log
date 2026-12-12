@@ -40,5 +40,6 @@ class BackupPlanTest {
     @Test
     fun namesCarryDateAndTime() {
         assertEquals("japan-quest-2026-12-10-2102.json", BackupPlan.fileName(ms(10, 21, 2), zone))
+        assertEquals("pre-photos-2026-12-10-2102.json", BackupPlan.fileName(ms(10, 21, 2), zone, BackupPlan.PRE_PHOTOS))
     }
 }

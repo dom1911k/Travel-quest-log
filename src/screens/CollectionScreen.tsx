@@ -10,14 +10,14 @@ import { useAlbum, type Album } from '../lib/useAlbum';
 import { cityName, type Collection } from '../lib/trip';
 import type { AlbumPhoto } from '../lib/album';
 
-const photosOf = (album: Album, id: string): AlbumPhoto[] => album.photos.filter((p) => p.collectionId === id).reverse();
+const photosOf = (album: Album, id: string): AlbumPhoto[] => album.photos.filter((p) => p.collectionIds.includes(id)).reverse();
 
 /** A collection's photos, each with its city. Grows; never counts. */
 function Grid({ photos }: { photos: AlbumPhoto[] }) {
   return (
     <div className="grid grid-cols-3 gap-1">
       {photos.map((p) => (
-        <button key={`${p.path}-${p.at}`} onClick={() => openViewerAt(photos, p.path)} className="relative block overflow-hidden rounded-lg">
+        <button key={p.id} onClick={() => openViewerAt(photos, p.path)} className="relative block overflow-hidden rounded-lg">
           <PhotoThumb path={p.path} className="aspect-square w-full" />
           {p.city && (
             <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-sumi/60 to-transparent px-1.5 pt-4 pb-1 text-left text-[11px] font-semibold text-shiro">

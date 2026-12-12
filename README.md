@@ -388,6 +388,45 @@ The habit strip is now yours: **Settings → To-dos**.
   install). Later gaps are Guard health's job, so a brief hiccup (say, after an update) doesn't
   turn Today into an alarm.
 
+## Round 6, part A: one place for every photo
+
+Until now a photo lived inside whatever it was taken with: a moment, a quest, the journal page,
+a to-do. Now **every photo is one row in a `photos` table**, filed under the guard day of its
+own time, and quests, to-dos and collections are tags on it. Every screen reads from there.
+
+**The update, once, at the first start of 0.4.0:**
+
+1. A full backup is written first, and waited for: `Documents/Japan Quest/Backups/pre-photos-<date>.json`.
+   It's listed with the daily backups in Settings → Data, and the daily rotation never deletes it.
+2. Then, in one transaction, every photo is copied into `photos`:
+   - a moment's photos: its day, its time (one ms apart, in order), its city, its quest and
+     collection; its line becomes the **first** photo's caption;
+   - a quest's photos: tagged with the quest, filed on the day it was done (its note stays on the
+     quest, not copied onto the photos); a quest reopened since keeps its photos, filed now;
+   - the journal page and other to-do photos: tagged with the to-do, at their time;
+   - a day's ★ becomes that day's **cover** and a highlight;
+   - the same photo in two places stays one row with both tags.
+3. Only then is it marked done. If anything fails, the transaction rolls back, nothing changes,
+   **"Couldn't update the album. Nothing was lost."** shows, the error goes to diagnostics, and the
+   next start tries again.
+
+The old moments, quest photo lists and day fields are left exactly as they were (no longer read),
+and the update deletes no file. Restoring an older backup goes through the same mapping;
+a backup from 0.4.0 on carries the `photos` table itself.
+
+**What looks different:**
+
+- **A day in the Album**: its cover large, every other photo in a grid (the journal page with a
+  small notebook badge), the captions in time order ("10:12 · Tsukiji in the rain"), then the
+  quests done that day ("✓ Toriten: “crispy”").
+- **The photo viewer** edits the caption in place ("Add a caption") and can delete a photo (with
+  Undo). ★ now means "the day's cover".
+- **Unlinking a photo from a quest** (in its Done sheet or on its page) keeps the photo in the
+  Album; only the link goes. Deleting a quest keeps its photos too.
+- A photo's file (app copy and thumbnail; never the gallery original) is deleted only after the
+  undo window, once nothing has it.
+- The to-do photo button no longer claims the photo is "kept in the app".
+
 ## Testing on the Pixel
 
 1. Install, open **Japan Quest** → **Set up the guard** → turn on **Usage access**, **Notification

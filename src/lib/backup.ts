@@ -15,6 +15,8 @@ export interface Backup {
     moments?: unknown[];
     /** Since round 4; older exports have habit flags on days instead. */
     todos?: unknown[];
+    /** Since round 6: one row per photo. Older exports go through the same mapping as the migration. */
+    photos?: unknown[];
   };
   native?: NativeExport;
 }

@@ -597,6 +597,8 @@ class GuardPlugin : Plugin() {
         Backups.saveSnapshot(ctx, web)
         val written = when (mode) {
             "now" -> Backups.write(ctx, web)
+            // Round 6: the full backup before the album update, waited for.
+            "prePhotos" -> Backups.write(ctx, web, prefix = io.github.dom1911k.japanquest.album.BackupPlan.PRE_PHOTOS)
             "open" -> if (io.github.dom1911k.japanquest.album.BackupPlan.dueOnOpen(Backups.lastAt(ctx), System.currentTimeMillis())) Backups.write(ctx, web) else null
             else -> null
         }

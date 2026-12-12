@@ -2,7 +2,6 @@ import { useEffect } from 'react';
 import { Guard } from './guard';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from './db';
-import { dayKey } from './trip';
 import { useDayRecord, useToday, useTrip } from './useToday';
 import { useTodos } from './useTodos';
 
@@ -20,22 +19,14 @@ export function useReminderMirror() {
   const tomorrowRec = useDayRecord(t?.tomorrow.day ?? '');
   const it = trip?.itinerary ?? [];
   const day = t?.today.day ?? '';
-  // Photos from today: moments, quests finished today, the journal page.
-  const photos = useLiveQuery(async () => {
-    if (!day) return 0;
-    const moments = await db.moments.where('day').equals(day).toArray();
-    const quests = await db.quests.where('status').equals('done').toArray();
-    return (
-      moments.reduce((n, m) => n + m.photos.length, 0) +
-      quests.filter((q) => q.doneAt && dayKey(q.doneAt) === day).reduce((n, q) => n + (q.photos?.length ?? 0), 0)
-    );
-  }, [day]);
+  // Photos from today, however they were taken.
+  const photos = useLiveQuery(() => (day ? db.photos.where('day').equals(day).count() : 0), [day]);
   const state = t && trip && todos
     ? {
         day: t.today.day,
         picked: !!tomorrowRec?.questId,
-        photos: (photos ?? 0) + (rec?.journalPhoto ? 1 : 0) + Object.keys(rec?.todoPhotos ?? {}).length,
-        starred: !!rec?.star,
+        photos: photos ?? 0,
+        starred: !!rec?.cover,
         tripStart: it[0]?.from ?? '',
         tripEnd: it[it.length - 1]?.to ?? '',
         workdays: trip.workdays,

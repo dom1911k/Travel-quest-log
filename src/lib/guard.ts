@@ -289,7 +289,7 @@ interface GuardPlugin {
   ackRecovered(o: { paths: string[] }): Promise<void>;
   makeThumbs(): Promise<{ made: number }>;
   openTripBook(o: { html: string; large: string[]; small: string[]; title: string }): Promise<void>;
-  backup(o: { web: string; mode: 'snapshot' | 'open' | 'now' }): Promise<BackupInfo>;
+  backup(o: { web: string; mode: 'snapshot' | 'open' | 'now' | 'prePhotos' }): Promise<BackupInfo>;
   getBackups(): Promise<BackupInfo>;
   readBackup(o: { uri: string }): Promise<{ text: string; photos: number }>;
   logError(o: { kind: string; message: string; stack: string; screen: string }): Promise<void>;

@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Share2, Star, X } from 'lucide-react';
+import { Share2, Star, Trash2, X } from 'lucide-react';
 import { useBackClose } from './Sheet';
+import { toast } from './Toast';
 import { photoSrc, sharePhoto } from '../lib/photos';
-import { db, toggleStar } from '../lib/db';
+import { db, deletePhotos, toggleCover, updatePhoto } from '../lib/db';
 import { isNative } from '../lib/guard';
 import { cityName } from '../lib/trip';
 import type { AlbumPhoto } from '../lib/album';
@@ -26,7 +27,6 @@ const CLOSE_AT = 120;
 const TAP_ZOOM = 2.5;
 
 const WHEN = new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-const DAY = new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
 
 function Img({ path, scale, pan, smooth }: { path: string; scale: number; pan: { x: number; y: number }; smooth: boolean }) {
   const [src, setSrc] = useState<string>();
@@ -59,10 +59,45 @@ export function PhotoViewerHost() {
   const close = useCallback(() => setS(null), []);
   useBackClose(close, !!s);
   if (!s) return null;
-  return <Viewer key={s.items.map((i) => i.path).join()} state={s} onClose={close} />;
+  return <Viewer key={s.items.map((i) => i.id).join()} state={s} onClose={close} />;
+}
+
+/** The caption under the photo: tap to write or edit it in place. */
+function Caption({ id, caption }: { id: string; caption?: string }) {
+  const [editing, setEditing] = useState(false);
+  const [text, setText] = useState(caption ?? '');
+  useEffect(() => setText(caption ?? ''), [caption, id]);
+  const save = () => {
+    setEditing(false);
+    const t = text.trim();
+    if (t !== (caption ?? '')) void updatePhoto(id, { caption: t || undefined });
+  };
+  if (editing) {
+    return (
+      <input
+        autoFocus
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        onBlur={save}
+        onKeyDown={(e) => e.key === 'Enter' && save()}
+        placeholder="Add a caption"
+        className="w-full rounded-lg border border-white/25 bg-white/10 px-2 py-1.5 font-display text-[19px] leading-snug text-[#f4efe4] outline-none placeholder:text-[#f4efe4]/45"
+      />
+    );
+  }
+  return (
+    <button onClick={() => setEditing(true)} className="block w-full text-left">
+      {caption ? (
+        <span className="font-display text-[19px] leading-snug">{caption}</span>
+      ) : (
+        <span className="text-[16px] text-[#f4efe4]/45">Add a caption</span>
+      )}
+    </button>
+  );
 }
 
 function Viewer({ state, onClose }: { state: { items: AlbumPhoto[]; index: number }; onClose: () => void }) {
+  const [items, setItems] = useState(state.items);
   const [index, setIndex] = useState(state.index);
   const [dx, setDx] = useState(0);
   const [dy, setDy] = useState(0);
@@ -73,12 +108,24 @@ function Viewer({ state, onClose }: { state: { items: AlbumPhoto[]; index: numbe
   const pointers = useRef(new Map<number, { x: number; y: number }>());
   const gesture = useRef<{ startX: number; startY: number; dist?: number; scale: number; pan: { x: number; y: number }; axis?: 'x' | 'y' } | null>(null);
   const lastTap = useRef(0);
-  const item = state.items[index];
+  const item = items[Math.min(index, items.length - 1)];
   const rec = useLiveQuery(() => db.days.get(item.day), [item.day]);
-  const starred = rec?.star === item.path;
+  // The row itself, live: a caption written here shows at once.
+  const row = useLiveQuery(() => db.photos.get(item.id), [item.id]);
+  const caption = row ? row.caption : item.caption;
+  const starred = rec?.cover === item.id;
+
+  const remove = async () => {
+    const undo = await deletePhotos([item.id]);
+    const left = items.filter((p) => p.id !== item.id);
+    toast('Photo deleted', { undo });
+    if (!left.length) return onClose();
+    setItems(left);
+    setIndex((i) => Math.min(i, left.length - 1));
+  };
 
   const go = (d: number) => {
-    setIndex((i) => Math.max(0, Math.min(state.items.length - 1, i + d)));
+    setIndex((i) => Math.max(0, Math.min(items.length - 1, i + d)));
     setScale(1);
     setPan({ x: 0, y: 0 });
   };
@@ -154,9 +201,9 @@ function Viewer({ state, onClose }: { state: { items: AlbumPhoto[]; index: numbe
     setDy(0);
   };
 
-  const label = item.kind === 'journal' ? (item.title ?? 'Journal page') : (item.title ?? (item.kind === 'moment' ? 'Moment' : ''));
+  const label = item.kind === 'journal' ? (item.title ?? 'Journal page') : (item.title ?? '');
   const where = item.city && item.city !== 'any' ? cityName(item.city) : '';
-  const when = item.kind === 'journal' ? DAY.format(new Date(`${item.day}T12:00`)) : WHEN.format(new Date(item.at));
+  const when = WHEN.format(new Date(item.at));
 
   return (
     <div className="fixed inset-0 z-50 flex flex-col text-[#f4efe4] fade-in" style={{ background: `rgba(20, 18, 15, ${1 - Math.min(dy, 400) / 500})` }}>
@@ -165,15 +212,18 @@ function Viewer({ state, onClose }: { state: { items: AlbumPhoto[]; index: numbe
           <X size={24} />
         </button>
         <span className="flex-1" />
+        <button onClick={() => void remove()} aria-label="Delete this photo" className="flex h-12 w-12 items-center justify-center rounded-full active:bg-white/10">
+          <Trash2 size={21} />
+        </button>
         <button
-          onClick={() => void toggleStar(item.day, item.path)}
+          onClick={() => row && void toggleCover(row)}
           aria-label={starred ? 'Photo of the day (tap to unstar)' : 'Make it the photo of the day'}
           className="flex h-12 w-12 items-center justify-center rounded-full active:bg-white/10"
         >
           <Star size={23} className={starred ? 'fill-[#e8c36a] text-[#e8c36a]' : ''} />
         </button>
         {isNative && (
-          <button onClick={() => void sharePhoto(item.path, item.caption)} aria-label="Share" className="flex h-12 w-12 items-center justify-center rounded-full active:bg-white/10">
+          <button onClick={() => void sharePhoto(item.path, caption)} aria-label="Share" className="flex h-12 w-12 items-center justify-center rounded-full active:bg-white/10">
             <Share2 size={22} />
           </button>
         )}
@@ -195,15 +245,15 @@ function Viewer({ state, onClose }: { state: { items: AlbumPhoto[]; index: numbe
         >
           <Img path={item.path} scale={scale} pan={pan} smooth={smooth} />
         </div>
-        {state.items.length > 1 && (
+        {items.length > 1 && (
           <span className="pointer-events-none absolute right-3 top-2 rounded-full bg-black/45 px-2.5 py-1 text-[13px] tabular-nums text-[#f4efe4]/85">
-            {index + 1} / {state.items.length}
+            {index + 1} / {items.length}
           </span>
         )}
       </div>
       <div className="pb-safe px-5 pt-3 pb-4">
         {starred && <p className="mb-1 text-[12px] font-bold tracking-wider text-[#e8c36a]">PHOTO OF THE DAY</p>}
-        {item.caption && <p className="font-display text-[19px] leading-snug">{item.caption}</p>}
+        <Caption id={item.id} caption={caption} />
         <p className="mt-1 text-[14px] text-[#f4efe4]/70">{[label, where, when].filter(Boolean).join(' · ')}</p>
       </div>
     </div>

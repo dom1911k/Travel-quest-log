@@ -1,7 +1,7 @@
 import frauncesUrl from '@fontsource-variable/fraunces/files/fraunces-latin-wght-normal.woff2?url';
 import frauncesItalicUrl from '@fontsource-variable/fraunces/files/fraunces-latin-wght-italic.woff2?url';
 import jakartaUrl from '@fontsource-variable/plus-jakarta-sans/files/plus-jakarta-sans-latin-wght-normal.woff2?url';
-import type { AlbumDay, AlbumPhoto, Chapter, Moment } from './album';
+import type { AlbumDay, AlbumPhoto, Chapter } from './album';
 import { cityName, type Collection, type Quest, type Trip } from './trip';
 
 export interface BookData {
@@ -9,7 +9,6 @@ export interface BookData {
   chapters: Chapter[];
   photos: AlbumPhoto[];
   quests: Quest[];
-  moments: Moment[];
   collections: Collection[];
 }
 
@@ -35,30 +34,18 @@ export const bookSrc = (path: string, small = false) =>
 /** Per day in the book: one big photo and at most this many small ones. */
 export const BOOK_GRID = 8;
 
-/** A day's photos in the book: the big one, up to 8 small ones, and how many stay in the app. */
+/** A day's photos in the book: the cover big, up to 8 small ones, and how many stay in the app. */
 export function dayPhotos(day: AlbumDay): { hero?: string; grid: string[]; more: number } {
-  const hero = day.star ?? day.photos[0]?.path;
+  const hero = day.cover?.path;
   const others = day.photos.map((p) => p.path).filter((p) => p !== hero);
   return { hero, grid: others.slice(0, BOOK_GRID), more: Math.max(0, others.length - BOOK_GRID) };
 }
 
-function dayHtml(day: AlbumDay, quests: Quest[], collections: Collection[]): string {
+function dayHtml(day: AlbumDay): string {
   const { hero, grid: rest, more } = dayPhotos(day);
-  const lines = day.entries
-    .map((e) => {
-      if (e.kind === 'moment') {
-        const m = e.moment;
-        const link = (m.questId && quests.find((q) => q.id === m.questId)?.title) || (m.collectionId && collections.find((c) => c.id === m.collectionId)?.title);
-        if (!m.text && !link) return '';
-        return `<p class="cap">${m.text ? esc(m.text) : ''}${link ? `<span class="link">${m.text ? ' · ' : ''}${esc(link)}</span>` : ''}</p>`;
-      }
-      if (e.kind === 'quest') {
-        return `<p class="quest"><b>${esc(e.quest.title)}</b>${e.quest.note ? ` <span class="cap">${esc(e.quest.note)}</span>` : ''}</p>`;
-      }
-      return '';
-    })
-    .filter(Boolean)
-    .join('');
+  const captions = day.photos.filter((p) => p.caption).map((p) => `<p class="cap">${esc(p.caption!)}</p>`);
+  const quests = day.quests.map((q) => `<p class="quest"><b>${esc(q.title)}</b>${q.note ? ` <span class="cap">${esc(q.note)}</span>` : ''}</p>`);
+  const lines = [...captions, ...quests].join('');
   if (!hero && !lines) return '';
   return `<section class="day">
 <h3>${esc(DAY.format(d(day.day)))}</h3>
@@ -80,11 +67,11 @@ function range(from: string, to: string) {
 export function bookHtml(data: BookData, fonts: Fonts): { html: string; large: string[]; small: string[]; title: string } {
   const stays = data.chapters.filter((c) => c.key.startsWith('stay-') && c.days.length);
   const inTrip = data.photos.filter((p) => stays.some((c) => p.day >= c.from && p.day <= c.to));
-  const tokyoStar = stays
+  const tokyoBest = stays
     .filter((c) => c.city === 'tokyo')
-    .flatMap((c) => c.days)
-    .find((x) => x.star)?.star;
-  const cover = tokyoStar ?? inTrip[0]?.path;
+    .flatMap((c) => c.days.flatMap((x) => x.photos))
+    .find((p) => p.highlight)?.path;
+  const cover = tokyoBest ?? inTrip.find((p) => p.highlight)?.path ?? inTrip[0]?.path;
   const it = data.trip.itinerary;
   const dates = it.length ? `${LONG.format(d(it[0].from))} – ${LONG.format(d(it[it.length - 1].to))}` : '';
   const title = 'Japan';
@@ -93,14 +80,14 @@ export function bookHtml(data: BookData, fonts: Fonts): { html: string; large: s
     .map(
       (c) => `<article class="chapter">
 <header><h2>${esc(cityName(c.city))}</h2><p class="facts">${esc(range(c.from, c.to))}${c.facts ? ` · ${esc(c.facts)}` : ''}</p></header>
-${c.days.map((x) => dayHtml(x, data.quests, data.collections)).join('\n')}
+${c.days.map((x) => dayHtml(x)).join('\n')}
 </article>`,
     )
     .join('\n');
 
   const cols = data.collections
     .map((c) => {
-      const ps = data.photos.filter((p) => p.collectionId === c.id);
+      const ps = data.photos.filter((p) => p.collectionIds.includes(c.id));
       if (!ps.length) return '';
       return `<section class="collection">
 <h3 class="ctitle">${esc(c.title)}${c.titleJa ? ` <span class="ja">${esc(c.titleJa)}</span>` : ''}</h3>
@@ -120,7 +107,7 @@ ${c.days.map((x) => dayHtml(x, data.quests, data.collections)).join('\n')}
       if (hero) large.add(hero);
       grid.forEach((p) => small.add(p));
     }
-  for (const p of data.photos) if (p.collectionId) small.add(p.path);
+  for (const p of data.photos) if (p.collectionIds.length) small.add(p.path);
   const files = (s: Set<string>) => [...s].filter((p) => !p.startsWith('data:'));
 
   const html = `<!doctype html>

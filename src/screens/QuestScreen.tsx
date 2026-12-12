@@ -18,6 +18,7 @@ export function QuestScreen({ nav, id }: { nav: Nav; id: string }) {
   const q = useQuest(id);
   const [doneOpen, setDoneOpen] = useState(false);
   const album = useAlbum();
+  const mine = album?.photos.filter((p) => p.questId === id) ?? [];
 
   if (!q) return <Screen title="" onBack={nav.back}><Skeleton blocks={['h-24', 'h-40']} /></Screen>;
   const category = CATEGORIES.find((c) => c.id === q.category)?.label ?? q.category;
@@ -48,14 +49,17 @@ export function QuestScreen({ nav, id }: { nav: Nav; id: string }) {
           {q.note && <p className="mt-1 text-[15px] text-ink">“{q.note}”</p>}
           <div className="mt-3">
             <PhotoStrip
-              photos={q.photos ?? []}
+              photos={mine.map((p) => p.path)}
               onChange={(p) => void setQuestPhotos(q.id, p)}
               onOpen={(i) => {
-                const path = q.photos![i];
-                const day = album?.photos.find((p) => p.path === path)?.day;
-                openViewerAt(day && album ? album.dayPhotos(day) : (album?.photos.filter((p) => p.questId === q.id) ?? []), path);
+                const path = mine[i].path;
+                const day = mine[i].day;
+                openViewerAt(album ? album.dayPhotos(day) : mine, path);
               }}
               addLabel="Add photos"
+              removeLabel="Remove from this quest"
+              removeNote="It stays in the Album, just not with this quest."
+              noCover
             />
           </div>
         </Card>
@@ -97,7 +101,7 @@ export function QuestScreen({ nav, id }: { nav: Nav; id: string }) {
             <Button
               kind="quiet"
               onClick={() => {
-                void ask({ title: 'Delete this quest?', text: `“${q.title}” and its photos in the app go. Gallery copies stay.`, action: 'Delete', danger: true }).then(
+                void ask({ title: 'Delete this quest?', text: `“${q.title}” goes. Its photos stay in the Album.`, action: 'Delete', danger: true }).then(
                   (ok) => ok && void deleteQuest(q.id).then(nav.back),
                 );
               }}

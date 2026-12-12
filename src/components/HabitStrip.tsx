@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useLiveQuery } from 'dexie-react-hooks';
 import { Camera, Check, ChevronDown, ChevronRight } from 'lucide-react';
 import type { Nav } from '../App';
 import { Card } from './ui';
@@ -6,11 +7,12 @@ import { Sheet } from './Sheet';
 import { PhotoPicker, PhotoThumb } from './Photo';
 import { openViewer } from './PhotoViewer';
 import { lightTap } from '../lib/haptics';
-import { setTodoPhoto, tickTodo, type DayRecord } from '../lib/db';
+import { db, setTodoPhoto, tickTodo, type DayRecord } from '../lib/db';
+import { albumPhotos } from '../lib/album';
 import type { GuardState } from '../lib/guard';
 import { countdown } from '../lib/format';
 import type { DayInfo } from '../lib/trip';
-import { JOURNAL, nextLabel, sinceLabel, type Todo } from '../lib/todos';
+import { JOURNAL, nextLabel, sinceLabel } from '../lib/todos';
 import type { TodoRow } from '../lib/useTodos';
 
 function Mark({ on }: { on: boolean }) {
@@ -27,14 +29,16 @@ function tick(day: string, id: string, on: boolean) {
   void tickTodo(day, id, on);
 }
 
-/** The photo a to-do took on a day: the journal keeps its own fields. */
-const photoOf = (todo: Todo, rec?: DayRecord) => (todo.id === JOURNAL ? rec?.journalPhoto : rec?.todoPhotos?.[todo.id]?.path);
-
 /** One to-do on the strip: a tick, a quiet "since Mon" if carried over, and a photo if it takes one. */
-export function TodoRowView({ row, info, rec }: { row: TodoRow; info: DayInfo; rec?: DayRecord }) {
+export function TodoRowView({ row, info }: { row: TodoRow; info: DayInfo; rec?: DayRecord }) {
   const [photoOpen, setPhotoOpen] = useState(false);
   const { todo, state } = row;
-  const photo = photoOf(todo, rec);
+  // The photo this to-do took today: a photo row tagged with it.
+  const row0 = useLiveQuery(
+    () => (todo.photo ? db.photos.where('todoId').equals(todo.id).filter((p) => p.day === info.day).first() : undefined),
+    [todo.id, todo.photo, info.day],
+  );
+  const photo = row0?.path;
   return (
     <div className="flex min-h-14 w-full items-center gap-3 text-left">
       <button className="flex min-w-0 flex-1 items-center gap-3 self-stretch py-2 text-left" onClick={() => tick(info.day, todo.id, !state.done)}>
@@ -53,12 +57,12 @@ export function TodoRowView({ row, info, rec }: { row: TodoRow; info: DayInfo; r
       {photoOpen && (
         <Sheet title={todo.title} onClose={() => setPhotoOpen(false)}>
           {photo && (
-            <button className="block w-full" onClick={() => openViewer([{ path: photo, day: info.day, at: rec?.journalAt ?? Date.now(), city: info.city, kind: 'journal', title: todo.id === JOURNAL ? undefined : todo.title }], 0)}>
+            <button className="block w-full" onClick={() => row0 && openViewer(albumPhotos([row0], { todos: [todo] }), 0)}>
               <PhotoThumb path={photo} className="h-64 w-full rounded-xl" />
             </button>
           )}
           <PhotoPicker
-            label={photo ? 'Replace the photo' : todo.id === JOURNAL ? 'A photo of today’s page, kept in the app' : 'A photo for this, kept in the app'}
+            label={photo ? 'Replace the photo' : todo.id === JOURNAL ? 'A photo of today’s page' : 'A photo for this'}
             onPicked={(p) => {
               void setTodoPhoto(info.day, todo, p);
               setPhotoOpen(false);

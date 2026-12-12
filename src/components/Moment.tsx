@@ -1,69 +1,53 @@
 import { useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Camera, ImagePlus, Trash2 } from 'lucide-react';
+import { Camera, ImagePlus } from 'lucide-react';
 import { Sheet } from './Sheet';
 import { Button } from './ui';
 import { PhotoStrip } from './PhotoStrip';
 import { CollectionChips } from './CollectionChips';
 import { toast } from './Toast';
-import { db, deleteMoment, saveMoment } from '../lib/db';
-import { MAX_PHOTOS, chapterKey, type Moment } from '../lib/album';
+import { addPhotos, db } from '../lib/db';
+import { MAX_PHOTOS } from '../lib/album';
 import { pickPhotos, takePhoto, type Shot } from '../lib/photos';
 import { lightTap } from '../lib/haptics';
 import { cityName, dayKey } from '../lib/trip';
-import { useDayRecord, useToday, useTrip } from '../lib/useToday';
+import { useDayRecord, useToday } from '../lib/useToday';
 
 /**
- * After the shot: the photo, an optional line, more photos, and Save. A moment keeps its day,
- * time and city, and can belong to a quest and a collection. With `moment`, edits that one
- * (and offers Delete, with Undo on the toast).
+ * After the shot (or the gallery): the photos, an optional line, more photos, and Save. Each
+ * photo is filed under the day it was taken; the line goes on the first. It can belong to a
+ * quest and a collection.
  */
-export function MomentSheet({ initial = [], moment, collectionId, onClose }: { initial?: Shot[]; moment?: Moment; collectionId?: string; onClose: () => void }) {
+export function MomentSheet({ initial = [], collectionId, onClose }: { initial?: Shot[]; collectionId?: string; onClose: () => void }) {
   const t = useToday();
-  const { trip } = useTrip();
   const rec = useDayRecord(t?.today.day ?? '');
-  const [photos, setPhotos] = useState(moment?.photos ?? initial.map((s) => s.path));
-  const [text, setText] = useState(moment?.text ?? '');
+  const [photos, setPhotos] = useState(initial.map((s) => s.path));
+  const [text, setText] = useState('');
   // The quest it belongs to, if any, and (separately) a collection.
-  const [link, setLink] = useState(moment?.questId ? `q:${moment.questId}` : '');
-  const [collection, setCollection] = useState<string | undefined>(moment ? moment.collectionId : collectionId);
+  const [link, setLink] = useState('');
+  const [collection, setCollection] = useState<string | undefined>(collectionId);
   const cities = t?.today.cities ?? [];
   const quests = useLiveQuery(() => db.quests.toArray(), []) ?? [];
   const today = t?.today.day ?? dayKey();
   const nearby = quests
-    .filter((q) => q.id === moment?.questId || q.id === rec?.questId || (q.status === 'open' && cities.includes(q.city)) || (q.doneAt && dayKey(q.doneAt) === today))
+    .filter((q) => q.id === rec?.questId || (q.status === 'open' && cities.includes(q.city)) || (q.doneAt && dayKey(q.doneAt) === today))
     .sort((a, b) => (a.id === rec?.questId ? -1 : b.id === rec?.questId ? 1 : a.title.localeCompare(b.title)));
 
   const save = async () => {
     if (!photos.length) return;
-    if (moment) {
-      await saveMoment({ ...moment, text, photos, questId: link.startsWith('q:') ? link.slice(2) : undefined, collectionId: collection });
-      onClose();
-      return;
-    }
-    const at = initial[0]?.takenAt ?? Date.now();
-    const day = dayKey(at);
-    let city = t?.today.city ?? '';
-    if (day !== today && trip) {
-      const k = chapterKey(trip, day);
-      if (k.startsWith('stay-')) city = trip.itinerary[Number(k.slice(5))].city;
-    }
-    await saveMoment({
-      day,
-      at,
-      city,
-      text,
-      photos,
+    const rows = await addPhotos(photos, {
+      caption: text,
       questId: link.startsWith('q:') ? link.slice(2) : undefined,
-      collectionId: collection,
+      collectionIds: collection ? [collection] : [],
     });
     lightTap();
-    toast('Added to the Album');
+    const days = new Set(rows.map((r) => r.day)).size;
+    toast(rows.length === 1 ? 'Added to the Album' : days > 1 ? `Added ${rows.length} photos to ${days} days` : `Added ${rows.length} photos to the Album`);
     onClose();
   };
 
   return (
-    <Sheet title={moment ? 'This moment' : t ? `A moment in ${cityName(t.today.city)}` : 'A moment'} onClose={onClose}>
+    <Sheet title={t ? `A moment in ${cityName(t.today.city)}` : 'A moment'} onClose={onClose}>
       <PhotoStrip photos={photos} onChange={setPhotos} addLabel="Add a photo" />
       <input
         value={text}
@@ -90,25 +74,9 @@ export function MomentSheet({ initial = [], moment, collectionId, onClose }: { i
         )}
       </select>
       <CollectionChips value={collection} onChange={setCollection} />
-      <div className="flex gap-2">
-        {moment && (
-          <button
-            onClick={() =>
-              void deleteMoment(moment.id).then((undo) => {
-                onClose();
-                toast('Moment deleted', { undo });
-              })
-            }
-            aria-label="Delete this moment"
-            className="flex min-h-12 w-14 items-center justify-center rounded-xl border border-beni/30 text-beni active:bg-beni/10"
-          >
-            <Trash2 size={19} />
-          </button>
-        )}
-        <Button className="flex-1" disabled={!photos.length} onClick={() => void save()}>
-          Save
-        </Button>
-      </div>
+      <Button className="w-full" disabled={!photos.length} onClick={() => void save()}>
+        Save
+      </Button>
       <div className="h-2" />
     </Sheet>
   );

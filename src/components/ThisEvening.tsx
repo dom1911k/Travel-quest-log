@@ -32,7 +32,8 @@ export function ThisEvening({
   journal?: TodoRow;
   nav: Nav;
 }) {
-  const star = rec?.star && photos.some((p) => p.path === rec.star) ? rec.star : undefined;
+  // The day's picked cover (the star, for now).
+  const star = rec?.cover ? photos.find((p) => p.id === rec.cover)?.path : undefined;
   return (
     <Card className="divide-y divide-line py-1">
       <p className="pt-2 pb-1 text-[12px] font-bold tracking-wider text-ink-faint">THIS EVENING</p>
@@ -73,7 +74,7 @@ export function ThisEvening({
               </p>
               <div className="flex gap-1.5 overflow-x-auto">
                 {photos.slice(-8).reverse().map((p) => (
-                  <button key={p.path} onClick={() => openViewerAt(photos, p.path)} aria-label="Open to star" className="shrink-0 overflow-hidden rounded-xl">
+                  <button key={p.id} onClick={() => openViewerAt(photos, p.path)} aria-label="Open to star" className="shrink-0 overflow-hidden rounded-xl">
                     <PhotoThumb path={p.path} className="h-16 w-16" />
                   </button>
                 ))}

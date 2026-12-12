@@ -1,6 +1,7 @@
 import { addDays, dayKey, daysBetween, isOnsen, type Collection, type Quest, type Trip } from './trip';
+import { dayCover, type PhotoRow } from './photoRows';
 
-/** A photo (or a few) taken in the moment, with an optional line. */
+/** Before round 6: a photo (or a few) with an optional line. Read only by the migration and old backups. */
 export interface Moment {
   id: string;
   /** Guard day (04:00 reset), like every other day key. */
@@ -13,7 +14,7 @@ export interface Moment {
   collectionId?: string;
 }
 
-/** A photo taken with a to-do (other than the journal page, which has its own fields). */
+/** Before round 6: a photo taken with a to-do (other than the journal page). */
 export interface TodoPhoto {
   path: string;
   at: number;
@@ -24,11 +25,9 @@ export interface TodoPhoto {
 /** The parts of a day record the album reads. */
 export interface DayLike {
   day: string;
-  journalPhoto?: string;
-  journalAt?: number;
-  todoPhotos?: Record<string, TodoPhoto>;
-  /** Photo of the day: one per day. */
-  star?: string;
+  cover?: string;
+  title?: string;
+  note?: string;
 }
 
 export const MAX_PHOTOS = 6;
@@ -50,87 +49,45 @@ export const makeCover = (photos: string[], path: string) => [path, ...photos.fi
 /** Adds photos up to the limit, without duplicates. */
 export const addPhotos = (photos: string[], more: string[]) => [...new Set([...photos, ...more])].slice(0, MAX_PHOTOS);
 
-// ---- Photo of the day ----
-
-/** Starring a photo makes it the day's one photo; starring it again takes the star away. */
-export function nextStar(current: string | undefined, path: string): string | undefined {
-  return current === path ? undefined : path;
-}
-
-/** Applies a star to a list of day records: only that day changes, and it keeps exactly one. */
-export function applyStar<T extends DayLike>(days: T[], day: string, path: string): T[] {
-  const has = days.some((d) => d.day === day);
-  const out = days.map((d) => (d.day === day ? { ...d, star: nextStar(d.star, path) } : d));
-  return has ? out : [...out, { day, star: path } as T];
-}
-
 // ---- Everything with a photo ----
 
 export type PhotoKind = 'quest' | 'moment' | 'journal';
 
-export interface AlbumPhoto {
-  path: string;
-  day: string;
-  at: number;
-  city: string;
+/** A photo row as the screens show it: with what it's for. */
+export interface AlbumPhoto extends PhotoRow {
   kind: PhotoKind;
-  /** The quest, or what a moment is linked to (quest or collection). */
+  /** The quest's title, the to-do's, or the first collection's. */
   title?: string;
-  /** The one line: a quest's note or a moment's text. */
-  caption?: string;
-  questId?: string;
-  momentId?: string;
-  collectionId?: string;
 }
 
-/** Journal pages saved before journalAt existed count as evening. */
-const journalTime = (d: DayLike) => d.journalAt ?? new Date(`${d.day}T21:00`).getTime();
-
-/** Every photo in the app, oldest first. `cityOf` gives the city for a day (for journal pages). */
-export function albumPhotos(
-  quests: Quest[],
-  moments: Moment[],
-  days: DayLike[],
-  cityOf: (day: string) => string,
-  collections: Collection[] = [],
-): AlbumPhoto[] {
-  const out: AlbumPhoto[] = [];
-  const questTitle = new Map(quests.map((q) => [q.id, q.title]));
-  const collectionTitle = new Map(collections.map((c) => [c.id, c.title]));
-  for (const q of quests) {
-    if (q.status !== 'done' || !q.doneAt) continue;
-    const day = dayKey(q.doneAt);
-    (q.photos ?? []).forEach((path, i) =>
-      out.push({ path, day, at: q.doneAt! + i, city: q.city !== 'any' ? q.city : cityOf(day), kind: 'quest', title: q.title, caption: q.note, questId: q.id, collectionId: q.collectionId }),
-    );
-  }
-  for (const m of moments) {
-    const title = (m.questId && questTitle.get(m.questId)) || (m.collectionId && collectionTitle.get(m.collectionId)) || undefined;
-    m.photos.forEach((path, i) =>
-      out.push({ path, day: m.day, at: m.at + i, city: m.city, kind: 'moment', title, caption: m.text, momentId: m.id, questId: m.questId, collectionId: m.collectionId }),
-    );
-  }
-  for (const d of days) {
-    if (d.journalPhoto) out.push({ path: d.journalPhoto, day: d.day, at: journalTime(d), city: cityOf(d.day), kind: 'journal', title: 'Journal page' });
-    for (const p of Object.values(d.todoPhotos ?? {})) out.push({ path: p.path, day: d.day, at: p.at, city: cityOf(d.day), kind: 'journal', title: p.title });
-  }
-  return out.sort((a, b) => a.at - b.at);
+/** Rows → album photos, oldest first. */
+export function albumPhotos(rows: PhotoRow[], names: { quests?: Quest[]; todos?: { id: string; title: string }[]; collections?: Collection[] } = {}): AlbumPhoto[] {
+  const quest = new Map((names.quests ?? []).map((q) => [q.id, q.title]));
+  const todo = new Map((names.todos ?? []).map((t) => [t.id, t.title]));
+  const col = new Map((names.collections ?? []).map((c) => [c.id, c.title]));
+  return rows
+    .map((r): AlbumPhoto => {
+      const kind: PhotoKind = r.todoId ? 'journal' : r.questId ? 'quest' : 'moment';
+      const title = r.todoId
+        ? (todo.get(r.todoId) ?? (r.todoId === 'journal' ? 'Journal page' : undefined))
+        : ((r.questId && quest.get(r.questId)) || r.collectionIds.map((c) => col.get(c)).find(Boolean) || undefined);
+      return { ...r, kind, title };
+    })
+    .sort((a, b) => a.at - b.at);
 }
 
 // ---- Days and chapters ----
 
-export type Entry =
-  | { kind: 'moment'; at: number; moment: Moment }
-  | { kind: 'quest'; at: number; quest: Quest }
-  | { kind: 'journal'; at: number; photo: string; title?: string };
-
 export interface AlbumDay {
   day: string;
-  /** The starred photo, else undefined. */
-  star?: string;
-  /** Moments, finished quests and the journal page, in time order. */
-  entries: Entry[];
+  /** The cover: picked, else the first highlight, else the first photo. */
+  cover?: AlbumPhoto;
+  /** Every photo of the day, oldest first (the cover among them). */
   photos: AlbumPhoto[];
+  /** Quests finished that day, in the order they were done. */
+  quests: Quest[];
+  title?: string;
+  note?: string;
 }
 
 export interface Chapter {
@@ -140,7 +97,7 @@ export interface Chapter {
   from: string;
   to: string;
   days: AlbumDay[];
-  /** First starred photo of the stay, else its first photo. */
+  /** The stay's first highlight, else its first photo (a path). */
   cover?: string;
   /** "6 days · 9 quests · 3 baths" */
   facts: string;
@@ -160,41 +117,33 @@ export function chapterKey(trip: Trip, day: string): string {
   return 'before';
 }
 
+/** The album's days: every day with a photo or a finished quest, each with its photos oldest first. */
+export function albumDays(photos: AlbumPhoto[], quests: Quest[], days: DayLike[]): Map<string, AlbumDay> {
+  const rec = new Map(days.map((d) => [d.day, d]));
+  const byDay = new Map<string, AlbumDay>();
+  const dayOf = (day: string) => {
+    let d = byDay.get(day);
+    if (!d) {
+      const r = rec.get(day);
+      d = { day, photos: [], quests: [], title: r?.title, note: r?.note };
+      byDay.set(day, d);
+    }
+    return d;
+  };
+  for (const p of [...photos].sort((a, b) => a.at - b.at)) dayOf(p.day).photos.push(p);
+  for (const q of quests.filter((q) => q.status === 'done' && q.doneAt).sort((a, b) => a.doneAt! - b.doneAt!)) dayOf(dayKey(q.doneAt!)).quests.push(q);
+  for (const d of byDay.values()) d.cover = dayCover(d.photos, rec.get(d.day)?.cover);
+  return byDay;
+}
+
 /**
  * The album: one chapter per stay in the itinerary (Tokyo twice), oldest first, each with its
  * days oldest first. A chapter appears once it has something in it, or while you're in it.
  */
-export function chapters(
-  trip: Trip,
-  today: string,
-  quests: Quest[],
-  moments: Moment[],
-  days: DayLike[],
-  collections: Collection[] = [],
-): Chapter[] {
+export function chapters(trip: Trip, today: string, photos: AlbumPhoto[], quests: Quest[], days: DayLike[]): Chapter[] {
   const stays = trip.itinerary;
-  const cityOf = (day: string) => {
-    const k = chapterKey(trip, day);
-    return k.startsWith('stay-') ? stays[Number(k.slice(5))].city : '';
-  };
-  const photos = albumPhotos(quests, moments, days, cityOf, collections);
-  const stars = new Map(days.filter((d) => d.star).map((d) => [d.day, d.star!]));
-
-  const byDay = new Map<string, AlbumDay>();
-  const dayOf = (day: string) => byDay.get(day) ?? (byDay.set(day, { day, star: stars.get(day), entries: [], photos: [] }), byDay.get(day)!);
-  for (const p of photos) dayOf(p.day).photos.push(p);
-  for (const m of moments) dayOf(m.day).entries.push({ kind: 'moment', at: m.at, moment: m });
+  const byDay = albumDays(photos, quests, days);
   const done = quests.filter((q) => q.status === 'done' && q.doneAt);
-  for (const q of done) dayOf(dayKey(q.doneAt!)).entries.push({ kind: 'quest', at: q.doneAt!, quest: q });
-  for (const d of days) {
-    if (d.journalPhoto) dayOf(d.day).entries.push({ kind: 'journal', at: journalTime(d), photo: d.journalPhoto });
-    for (const p of Object.values(d.todoPhotos ?? {})) dayOf(d.day).entries.push({ kind: 'journal', at: p.at, photo: p.path, title: p.title });
-  }
-  for (const d of byDay.values()) {
-    d.entries.sort((a, b) => a.at - b.at);
-    // A star on a photo that's gone doesn't count.
-    if (d.star && !d.photos.some((p) => p.path === d.star)) d.star = undefined;
-  }
 
   const ranges: { key: string; city: string; from: string; to: string }[] = [];
   if (stays.length) {
@@ -208,8 +157,7 @@ export function chapters(
     const ds = [...byDay.values()].filter((d) => d.day >= r.from && d.day <= r.to).sort((a, b) => (a.day < b.day ? -1 : 1));
     const current = r.key.startsWith('stay-') && today >= r.from && today <= r.to;
     if (!ds.length && !current) continue;
-    const firstStar = ds.find((d) => d.star)?.star;
-    const firstPhoto = ds.find((d) => d.photos.length)?.photos[0].path;
+    const all = ds.flatMap((d) => d.photos);
     const isStay = r.key.startsWith('stay-');
     const end = today < r.to ? today : r.to;
     const dayCount = isStay ? (today >= r.from ? daysBetween(r.from, end) + 1 : 0) : ds.length;
@@ -218,7 +166,9 @@ export function chapters(
       return d >= r.from && d <= r.to;
     };
     const questsDone = done.filter(inRange);
-    const baths = questsDone.filter(isOnsen).length + moments.filter((m) => m.collectionId === 'col-baths' && !m.questId && m.day >= r.from && m.day <= r.to).length;
+    // A bath without a quest: a day with photos in the baths collection.
+    const bathDays = new Set(all.filter((p) => p.collectionIds.includes('col-baths') && !p.questId).map((p) => p.day));
+    const baths = questsDone.filter(isOnsen).length + bathDays.size;
     const facts = [dayCount > 0 && plural(dayCount, 'day'), questsDone.length > 0 && plural(questsDone.length, 'quest'), baths > 0 && plural(baths, 'bath')]
       .filter(Boolean)
       .join(' · ');
@@ -228,7 +178,7 @@ export function chapters(
       from: isStay ? r.from : (ds[0]?.day ?? r.from),
       to: isStay ? r.to : (ds[ds.length - 1]?.day ?? r.to),
       days: ds,
-      cover: firstStar ?? firstPhoto,
+      cover: (all.find((p) => p.highlight) ?? all[0])?.path,
       facts,
       current,
     });
