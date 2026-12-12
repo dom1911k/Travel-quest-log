@@ -9,8 +9,7 @@ import { openViewerAt } from '../components/PhotoViewer';
 import { useAlbum } from '../lib/useAlbum';
 import { deleteQuest, pickForToday, pickForTomorrow, reopen, setQuestPhotos, setWith } from '../lib/db';
 import { mapsHref } from '../lib/maps';
-import { CATEGORIES, cityName } from '../lib/trip';
-import { dateTime } from '../lib/format';
+import { CATEGORIES, cityName, dayKey } from '../lib/trip';
 import { useQuest } from '../lib/useToday';
 import { ask } from '../components/Confirm';
 
@@ -44,7 +43,7 @@ export function QuestScreen({ nav, id }: { nav: Nav; id: string }) {
       {q.status === 'done' && (
         <Card className="border-matcha/40">
           <p className="flex items-center gap-2 text-[16px] font-semibold text-matcha">
-            <Check size={18} strokeWidth={2.6} /> Done {q.doneAt ? dateTime(q.doneAt).slice(0, 10) : ''}
+            <Check size={18} strokeWidth={2.6} /> Done {q.doneAt ? dayKey(q.doneAt) : ''}
           </p>
           {q.note && <p className="mt-1 text-[15px] text-ink">“{q.note}”</p>}
           <div className="mt-3">

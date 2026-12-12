@@ -4,7 +4,7 @@ import { addDays, dayKey, mergeQuests, normalizeQuest, tripFromSeed, type Catego
 import type { Shortlists, StayPick } from './shortlist';
 import type { Omiyage } from './journal';
 import { migrateQuest, type Moment, type TodoPhoto } from './album';
-import { builtInTodos, migrateDay, type LegacyDay, type Todo } from './todos';
+import { builtInTodos, migrateDay, migrateTodo, type LegacyDay, type Todo } from './todos';
 import type { Backup } from './backup';
 import { isAppPhoto, unreferenced } from './photoPaths';
 import { deletePhotoFiles } from './files';
@@ -463,8 +463,10 @@ export async function importWeb(web: Backup['web']): Promise<void> {
     await db.days.bulkPut(days);
     await db.omiyage.bulkPut(web.omiyage as Omiyage[]);
     await db.meta.bulkPut(web.meta as Meta[]);
-    await db.todos.bulkPut(web.todos?.length ? (web.todos as Todo[]) : builtInTodos(dayKey()));
+    // An export from before round 7 has the old rhythms: the same mapping as the update.
+    await db.todos.bulkPut(web.todos?.length ? (web.todos as Todo[]).map((t) => migrateTodo(t)) : builtInTodos(dayKey()));
     await setMeta('todosMade', true);
+    await setMeta('rhythmsMigrated', true);
     if (Array.isArray(web.photos)) {
       // Round 6 or later: the photos are the truth (old containers may still name deleted ones).
       await db.photos.bulkPut(web.photos as PhotoRow[]);

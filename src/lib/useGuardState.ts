@@ -24,12 +24,14 @@ export function useGuardState() {
   return { state, setState, refresh };
 }
 
-/** Re-renders every second while [on], for countdowns. */
+/** The current time: every second while [on] (countdowns), else every minute. */
 export function useTick(on: boolean) {
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
-    if (!on) return;
-    const id = setInterval(() => setNow(Date.now()), 1000);
+    setNow(Date.now());
+    // Every second while something counts down; otherwise every minute, so the date and the
+    // part of the day (after midnight, evening) stay right.
+    const id = setInterval(() => setNow(Date.now()), on ? 1000 : 60_000);
     return () => clearInterval(id);
   }, [on]);
   return now;

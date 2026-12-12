@@ -2,12 +2,16 @@ import { useMemo } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, type DayRecord } from './db';
 import { addDays } from './trip';
-import { doneDaysOf, dueDays, minutesOf, todoOn, type Todo, type TodoDay } from './todos';
+import { doneDaysOf, dueDays, migrateTodo, minutesOf, todoOn, withTick, type Ticks, type Todo, type TodoDay } from './todos';
 import { useTrip } from './useToday';
 
 export interface TodoRow {
   todo: Todo;
   state: TodoDay;
+  /** Its ticks (day → when), for the editor's preview. */
+  ticks: Ticks;
+  /** When it'd be due next if ticked today (for "Ticked. Next: Tue 15"). */
+  nextIfTicked?: string;
 }
 
 export interface Todos {
@@ -31,12 +35,17 @@ export function useTodos(day: string | undefined): Todos | undefined {
   return useMemo(() => {
     if (!todos || !days || !trip || !day) return undefined;
     const work = new Set(trip.workdays);
-    const list = todos.filter((t) => !t.archived);
-    const rows = list.map((todo) => ({ todo, state: todoOn(todo, day, doneDaysOf(todo.id, days), work) }));
+    // Read through the round 7 mapping too, in case the one-time update hasn't run yet.
+    const list = todos.filter((t) => !t.archived).map((t) => migrateTodo(t));
+    const now = Date.now();
+    const rows = list.map((todo): TodoRow => {
+      const ticks = doneDaysOf(todo.id, days);
+      return { todo, ticks, state: todoOn(todo, day, ticks, work), nextIfTicked: todoOn(todo, day, withTick(ticks, day, now), work).next };
+    });
     const mirror = list.map((t, i) => ({
       id: t.id,
       title: t.title,
-      due: dueDays(t, day, doneDaysOf(t.id, days), work),
+      due: dueDays(t, day, rows[i].ticks, work),
       done: rows[i].state.done,
       remindMin: minutesOf(t.remindAt),
     }));

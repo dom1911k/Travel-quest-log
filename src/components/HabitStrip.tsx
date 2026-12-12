@@ -12,7 +12,8 @@ import { albumPhotos } from '../lib/album';
 import type { GuardState } from '../lib/guard';
 import { countdown } from '../lib/format';
 import type { DayInfo } from '../lib/trip';
-import { JOURNAL, nextLabel, sinceLabel } from '../lib/todos';
+import { toast } from './Toast';
+import { JOURNAL, nextLabel, nextShort, shortDate, sinceLabel } from '../lib/todos';
 import type { TodoRow } from '../lib/useTodos';
 
 function Mark({ on }: { on: boolean }) {
@@ -74,35 +75,39 @@ export function TodoRowView({ row, info }: { row: TodoRow; info: DayInfo; rec?: 
   );
 }
 
-/** What isn't due today, folded into one quiet line. Open it to tick one early. */
+/** What isn't due today, folded into one quiet line with each one's next day. Open it to tick one early. */
 function NotToday({ rows, day }: { rows: TodoRow[]; day: string }) {
   const [open, setOpen] = useState(false);
+  const early = (r: TodoRow) => {
+    tick(day, r.todo.id, true);
+    toast(r.nextIfTicked ? `Ticked. Next: ${shortDate(r.nextIfTicked, day)}` : 'Ticked');
+  };
   return (
     <div className="py-1">
       <button onClick={() => setOpen(!open)} className="flex min-h-11 w-full items-center gap-2 text-left text-[14px] text-ink-faint">
         <span className="min-w-0 flex-1">
-          Not today: {rows.map((r) => r.todo.title).join(', ')}
+          Not today:{' '}
+          {rows
+            .map((r) => {
+              const when = nextShort(r.state.next, day);
+              return when ? `${r.todo.title} (${when})` : r.todo.title;
+            })
+            .join(', ')}
         </span>
         <ChevronDown size={17} className={`shrink-0 transition-transform ${open ? 'rotate-180' : ''}`} />
       </button>
       {open && (
         <div className="pb-1">
-          {rows.map(({ todo, state }) => (
-            <div key={todo.id} className="flex min-h-12 items-center gap-3">
+          {rows.map((r) => (
+            <div key={r.todo.id} className="flex min-h-12 items-center gap-3">
               <span className="min-w-0 flex-1 text-[15px] text-ink-soft">
-                {todo.title}: <span className="text-ink-faint">next {nextLabel(state.next, day)}</span>
+                {r.todo.title}: <span className="text-ink-faint">next {nextLabel(r.state.next, day)}</span>
               </span>
-              <button
-                onClick={() => tick(day, todo.id, true)}
-                className="min-h-11 shrink-0 rounded-full px-3 text-[14px] font-semibold text-indigo active:bg-indigo-soft"
-              >
+              <button onClick={() => early(r)} className="min-h-11 shrink-0 rounded-full px-3 text-[14px] font-semibold text-indigo active:bg-indigo-soft">
                 Tick early
               </button>
             </div>
           ))}
-          {rows.some((r) => r.todo.schedule.type === 'afterDone') && (
-            <p className="pb-1 text-[12px] text-ink-faint">Ticking one that counts from the last time starts its count again.</p>
-          )}
         </div>
       )}
     </div>
@@ -146,10 +151,10 @@ export function HabitStrip({
       <button className="flex min-h-14 w-full items-center gap-3 text-left" onClick={() => !sit?.sat && nav.open('sit')}>
         <Mark on={!!sit?.sat} />
         <span className="min-w-0 flex-1">
-          <span className="block text-[16px]">Sat</span>
+          <span className="block text-[16px]">Sit</span>
           <span className="block text-[13px] leading-snug text-ink-faint">
             {sit?.sat
-              ? sit.detail
+              ? `Done${sit.detail ? ` · ${sit.detail}` : ''}`
               : timer?.running
                 ? `Timer: ${countdown(timer.endsAt - now)} left`
                 : sit

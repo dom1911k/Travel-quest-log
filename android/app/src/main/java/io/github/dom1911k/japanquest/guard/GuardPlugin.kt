@@ -599,6 +599,8 @@ class GuardPlugin : Plugin() {
             "now" -> Backups.write(ctx, web)
             // Round 6: the full backup before the album update, waited for.
             "prePhotos" -> Backups.write(ctx, web, prefix = io.github.dom1911k.japanquest.album.BackupPlan.PRE_PHOTOS)
+            // Round 7: the same before the to-do rhythms change.
+            "preRhythms" -> Backups.write(ctx, web, prefix = io.github.dom1911k.japanquest.album.BackupPlan.PRE_RHYTHMS)
             "open" -> if (io.github.dom1911k.japanquest.album.BackupPlan.dueOnOpen(Backups.lastAt(ctx), System.currentTimeMillis())) Backups.write(ctx, web) else null
             else -> null
         }

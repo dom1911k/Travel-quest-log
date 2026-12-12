@@ -4,17 +4,17 @@ import { toast } from '../components/Toast';
 import { getMeta, setMeta } from './db';
 import { logError } from './errors';
 import { Guard, isNative } from './guard';
-import { migratePhotos, prePhotosBackup } from './migratePhotos';
+import { migratePhotos, migrateRhythms, prePhotosBackup, preRhythmsBackup } from './migratePhotos';
 import { recoverPhotos } from './recover';
 
 let migrating: Promise<unknown> | undefined;
-/** The album update (round 6): once per app start, before anything else adds photos. */
+/** The one-time updates (round 6's album, round 7's rhythms): once per app start, before anything else adds photos. */
 const migrated = () =>
-  (migrating ??= migratePhotos({
-    backup: prePhotosBackup,
-    notify: (text) => toast(text, 8000),
-    log: (e) => logError('error', e, 'photos migration'),
-  }));
+  (migrating ??= (async () => {
+    const notify = (text: string) => toast(text, 8000);
+    await migratePhotos({ backup: prePhotosBackup, notify, log: (e) => logError('error', e, 'photos migration') });
+    await migrateRhythms({ backup: preRhythmsBackup, notify, log: (e) => logError('error', e, 'rhythms migration') });
+  })());
 const recover = () => migrated().then(() => recoverPhotos());
 
 /** Once per app start: update the album, keep storage, rescue camera shots, make missing thumbnails, back up if due. */

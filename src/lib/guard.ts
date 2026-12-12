@@ -1,5 +1,6 @@
 import { Capacitor, registerPlugin, type PluginListenerHandle } from '@capacitor/core';
 import { lockEnd, lockLabel } from './lock';
+import { dayKey } from './trip';
 
 /** Native guard state, read and written only through this plugin (see GuardPlugin.kt). */
 
@@ -21,6 +22,9 @@ export interface GuardStatus {
   device: string;
   version: string;
 }
+
+/** snapshot: the in-app copy only; open: the daily file if due; now: a file now; pre…: the file before a one-time update. */
+export type BackupMode = 'snapshot' | 'open' | 'now' | 'prePhotos' | 'preRhythms';
 
 export type SettingKind = 'usage' | 'notifications' | 'accessibility' | 'admin' | 'overlay' | 'appInfo' | 'appNotifications' | 'exactAlarms' | 'battery';
 
@@ -289,7 +293,7 @@ interface GuardPlugin {
   ackRecovered(o: { paths: string[] }): Promise<void>;
   makeThumbs(): Promise<{ made: number }>;
   openTripBook(o: { html: string; large: string[]; small: string[]; title: string }): Promise<void>;
-  backup(o: { web: string; mode: 'snapshot' | 'open' | 'now' | 'prePhotos' }): Promise<BackupInfo>;
+  backup(o: { web: string; mode: BackupMode }): Promise<BackupInfo>;
   getBackups(): Promise<BackupInfo>;
   readBackup(o: { uri: string }): Promise<{ text: string; photos: number }>;
   logError(o: { kind: string; message: string; stack: string; screen: string }): Promise<void>;
@@ -472,7 +476,7 @@ const webStub: GuardPlugin = {
       from: now - 3600_000,
       dayStart: now - 3600_000,
       timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-      dayKey: new Date().toISOString().slice(0, 10),
+      dayKey: dayKey(now),
       meditationPackages: [{ pkg: 'com.spotlightsix.zentimerlite2', label: 'Insight Timer' }],
       summary: {},
       usage: [],
@@ -570,7 +574,7 @@ function stubState(): GuardState {
   const timerRunning = stub.timerEndsAt > now;
   return {
     now,
-    day: new Date().toISOString().slice(0, 10),
+    day: dayKey(now),
     sit: { sat: stub.sat, method: stub.sat ? 'manual' : null, detail: stub.sat ? 'Without the phone: the park' : null, autoMs: 4 * 60_000, thresholdMs: 15 * 60_000 },
     window: { state, endsAt: state === 'ACTIVE' ? endsAt : 0, opensAt: opens.getTime(), latestAt: latest.getTime(), minutes: 15 },
     passesToday: 0,
@@ -587,9 +591,7 @@ function stubState(): GuardState {
 
 /** Like the native side: from 04:00 on the trip end day. */
 function stubEligible(): boolean {
-  const d = new Date(Date.now() - 4 * 3600_000);
-  const day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-  return !!stub.rules.tripEnd && day >= stub.rules.tripEnd;
+  return !!stub.rules.tripEnd && dayKey() >= stub.rules.tripEnd;
 }
 
 export const Guard: GuardPlugin = isNative ? registerPlugin<GuardPlugin>('Guard') : webStub;

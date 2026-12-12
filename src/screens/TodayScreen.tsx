@@ -25,9 +25,8 @@ import { useDayPhotos } from '../lib/useAlbum';
 import { useTodos } from '../lib/useTodos';
 import { JOURNAL } from '../lib/todos';
 import { todaySections, type TodaySection } from '../lib/todayOrder';
-import { ago, cityName, eyeOutFor, isLongHike, isOnsen, lastDone, type Category, type Quest } from '../lib/trip';
+import { ago, cityName, eyeOutFor, guardDateLabel, isLongHike, isOnsen, lastDone, type Category, type Quest } from '../lib/trip';
 
-const DATE = new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
 
 export function TodayScreen({ nav }: { nav: Nav }) {
   const { status, health, long } = useHealth();
@@ -163,7 +162,7 @@ export function TodayScreen({ nav }: { nav: Nav }) {
 
   const subtitle = (
     <>
-      {DATE.format(new Date())}
+      {guardDateLabel(now)}
       {today.workday ? ' · workday' : ''}
       {today.carDay ? ' · car day' : ''}
       {today.dayTrip && <span className="block text-[14px] text-ink-faint">Day trip option: {today.dayTrip.label}</span>}

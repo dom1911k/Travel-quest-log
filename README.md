@@ -427,6 +427,49 @@ a backup from 0.4.0 on carries the `photos` table itself.
   undo window, once nothing has it.
 - The to-do photo button no longer claims the photo is "kept in the app".
 
+## Round 7: to-do rhythms and the day boundary (hotfix)
+
+**One "every n days" rhythm.** "Every n days" (fixed calendar) and "n days after the last time"
+(floating) are now one rhythm, the way a pill works:
+
+- due on its **first day**, then **n days after the last tick**;
+- **ticking early** starts the count again from that day (ticked on the 13th → next on the 15th);
+- **missed**, it stays on Today ("since yesterday") until ticked, so it never quietly disappears;
+- unticking puts everything back as it was.
+
+**Every day** and **weekdays** stay, with "Keep it until done" as before, but an early tick now
+counts for that day only: it never hides a later due day (that was the bug).
+
+**The update, once, at the first start of 0.4.1:** a full backup first
+(`Documents/Japan Quest/Backups/pre-rhythms-<date>.json`, listed in Settings → Data, never
+rotated), then in one transaction: a fixed rhythm starts on its old anchor, a floating one on the
+day it was made. Ticks aren't touched. If it fails, nothing changes and
+"Couldn't update the to-dos. Nothing was lost." shows. Older backups go through the same mapping.
+
+**The editor** says which day is which before you save:
+
+- **Every [2] days · first time: [Today · Sun 13 Dec] [Tomorrow · Mon 14 Dec] [Pick a date]**.
+  "Today" is the app's day: until 04:00 that's still yesterday, and one quiet line says so
+  ("It's after midnight. Until 04:00 the app still counts this as Sat 12 Dec.").
+- A prominent preview: **"Next: today · Tue 15 · Thu 17 · Sat 19 · Mon 21"**, or plainly
+  **"First time: tomorrow, Mon 14"**.
+- After saving: "Finasteride: due today" or "…: first time tomorrow".
+- The list shows where each stands: "Every 2 days · due today", "· since yesterday", "· next Tue".
+
+**One day boundary everywhere (04:00).** Today's header shows the app's day, with
+"· after midnight" until 04:00 (it used to show the calendar date). The same for the end-of-trip
+screen's subtitle and a quest's "Done" date. CI runs every web test twice, in Asia/Tokyo and in
+Europe/Berlin, with checks at 00:30, 03:59, 04:00 and 23:59.
+
+**Small things:**
+
+- The sit's row is **"Sit"** (it read like "Saturday"): "Done · Audio Dharma, 22 min" when done.
+- **"Not today: Finasteride (Tue)"**: each one's next day inline. After "Tick early":
+  "Ticked. Next: Tue 15".
+- A to-do with a remind time while Android's notifications for the app are off shows
+  **"Reminder won't sound: notifications are off · Fix"** (in the list and the editor), and Guard
+  health then counts Notifications as **required**. Without a remind time it's recommended.
+
 ## Testing on the Pixel
 
 1. Install, open **Japan Quest** → **Set up the guard** → turn on **Usage access**, **Notification

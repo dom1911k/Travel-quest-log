@@ -23,7 +23,15 @@ jobs:
           java-version: 21
       - run: npm ci
       - run: npm run typecheck
-      - run: npm test
+      # The day turns at 04:00 local time: run every test in Japan's zone and at home.
+      - name: Web unit tests (Asia/Tokyo)
+        run: npm test
+        env:
+          TZ: Asia/Tokyo
+      - name: Web unit tests (Europe/Berlin)
+        run: npm test
+        env:
+          TZ: Europe/Berlin
       - run: npm run build
       - run: npx cap sync android
       - name: Kotlin unit tests and Android debug build

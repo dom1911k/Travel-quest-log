@@ -102,6 +102,24 @@ export function dayKey(now: number = Date.now()): string {
   return ymd(new Date(now - RESET_HOUR * 3600_000));
 }
 
+/** Between midnight and the 04:00 reset: the calendar says tomorrow, the app still says today. */
+export const afterMidnight = (now: number = Date.now()) => new Date(now).getHours() < RESET_HOUR;
+
+const LONG_DAY = new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
+const SHORT_DAY = new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
+const noonOf = (day: string) => new Date(`${day}T12:00`);
+
+/** Today's header: the guard day's date ("Saturday 12 December"), "· after midnight" until 04:00. */
+export function guardDateLabel(now: number = Date.now()): string {
+  return `${LONG_DAY.format(noonOf(dayKey(now)))}${afterMidnight(now) ? ' · after midnight' : ''}`;
+}
+
+/** Until 04:00, the one quiet line that says which day "today" is. */
+export function afterMidnightNote(now: number = Date.now()): string | undefined {
+  if (!afterMidnight(now)) return undefined;
+  return `It’s after midnight. Until 04:00 the app still counts this as ${SHORT_DAY.format(noonOf(dayKey(now))).replace(',', '')}.`;
+}
+
 /** "2026-12-31" + 1 → "2027-01-01" (calendar arithmetic, no time zones involved). */
 export function addDays(day: string, n: number): string {
   const [y, m, d] = day.split('-').map(Number);

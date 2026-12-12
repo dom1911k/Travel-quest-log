@@ -1,21 +1,13 @@
-import { db, exportWeb, getMeta, setMeta } from './db';
-import { Guard, isNative } from './guard';
+import { db, getMeta } from './db';
+import { backupBefore, migrateOnce, type MigrateDeps, type MigrateResult } from './migrate';
 import { cityForDay, planPhotoMigration } from './photoRows';
+import { isOldSchedule, migrateTodo } from './todos';
 import type { Trip } from './trip';
 
+export type { MigrateDeps, MigrateResult } from './migrate';
+
 export const MIGRATION_NOTICE = 'Couldn’t update the album. Nothing was lost.';
-
-export interface MigrateDeps {
-  /** Writes the full backup and resolves once it's on disk; throws if it couldn't be written. */
-  backup: () => Promise<void>;
-  notify: (text: string) => void;
-  log: (e: unknown) => void;
-  /** Tests: fail inside the transaction, after the rows were written. */
-  failInside?: () => void;
-  now?: () => number;
-}
-
-export type MigrateResult = 'done' | 'already' | 'nothing' | 'failed';
+export const RHYTHMS_NOTICE = 'Couldn’t update the to-dos. Nothing was lost.';
 
 /** Anything from before round 6 with a photo in it. */
 async function hasOldPhotos(): Promise<boolean> {
@@ -32,41 +24,50 @@ async function hasOldPhotos(): Promise<boolean> {
  * the old data stays as it was, a calm notice shows, and the next start tries again. The old
  * containers are left untouched, and no file is deleted.
  */
-export async function migratePhotos(deps: MigrateDeps): Promise<MigrateResult> {
-  const now = deps.now ?? Date.now;
-  try {
-    if (await getMeta('photosMigrated', false)) return 'already';
-    if (!(await hasOldPhotos())) {
-      await setMeta('photosMigrated', true);
-      return 'nothing';
-    }
-    await deps.backup();
-    await db.transaction('rw', [db.photos, db.days, db.meta, db.quests, db.moments], async () => {
-      if (await getMeta('photosMigrated', false)) return;
-      const [quests, moments, days, existing, trip] = await Promise.all([
-        db.quests.toArray(),
-        db.moments.toArray(),
-        db.days.toArray(),
-        db.photos.toArray(),
-        getMeta<Trip | undefined>('trip', undefined),
-      ]);
-      const plan = planPhotoMigration({ quests, moments, days, existing, cityOf: (d) => cityForDay(trip, d), now: now() });
-      await db.photos.bulkPut(plan.put);
-      for (const c of plan.covers) await db.days.update(c.day, { cover: c.cover });
-      deps.failInside?.();
-      await setMeta('photosMigrated', true);
-    });
-    return 'done';
-  } catch (e) {
-    deps.log(e);
-    deps.notify(MIGRATION_NOTICE);
-    return 'failed';
-  }
+export function migratePhotos(deps: MigrateDeps): Promise<MigrateResult> {
+  return migrateOnce(
+    {
+      flag: 'photosMigrated',
+      needed: hasOldPhotos,
+      tables: [db.photos, db.days, db.quests, db.moments],
+      notice: MIGRATION_NOTICE,
+      apply: async (now) => {
+        const [quests, moments, days, existing, trip] = await Promise.all([
+          db.quests.toArray(),
+          db.moments.toArray(),
+          db.days.toArray(),
+          db.photos.toArray(),
+          getMeta<Trip | undefined>('trip', undefined),
+        ]);
+        const plan = planPhotoMigration({ quests, moments, days, existing, cityOf: (d) => cityForDay(trip, d), now });
+        await db.photos.bulkPut(plan.put);
+        for (const c of plan.covers) await db.days.update(c.day, { cover: c.cover });
+      },
+    },
+    deps,
+  );
 }
 
-/** The backup before the migration: everything, as JSON, next to the daily backups. */
-export async function prePhotosBackup(): Promise<void> {
-  if (!isNative) return;
-  const r = await Guard.backup({ web: JSON.stringify(await exportWeb()), mode: 'prePhotos' });
-  if (!r.written) throw new Error('The backup before the album update wasn’t written.');
+/**
+ * Round 7, once: "every n days" (fixed) and "n days after the last time" become one rhythm,
+ * every n days counted from the last tick. A backup ("pre-rhythms-…json") first, then one
+ * transaction; ticks aren't touched.
+ */
+export function migrateRhythms(deps: MigrateDeps): Promise<MigrateResult> {
+  return migrateOnce(
+    {
+      flag: 'rhythmsMigrated',
+      needed: async () => !!(await db.todos.filter((t) => isOldSchedule(t.schedule)).first()),
+      tables: [db.todos],
+      notice: RHYTHMS_NOTICE,
+      apply: async () => {
+        const old = await db.todos.filter((t) => isOldSchedule(t.schedule)).toArray();
+        await db.todos.bulkPut(old.map((t) => migrateTodo(t)));
+      },
+    },
+    deps,
+  );
 }
+
+export const prePhotosBackup = () => backupBefore('prePhotos');
+export const preRhythmsBackup = () => backupBefore('preRhythms');

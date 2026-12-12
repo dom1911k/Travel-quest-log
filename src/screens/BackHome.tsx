@@ -13,9 +13,8 @@ import { homeFacts, openChecks, type CheckId, type CheckState } from '../lib/hom
 import { useAlbum } from '../lib/useAlbum';
 import { useDataActions } from '../lib/useTripBook';
 import type { TodoRow } from '../lib/useTodos';
-import type { DayInfo } from '../lib/trip';
+import { guardDateLabel, type DayInfo } from '../lib/trip';
 
-const DATE = new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
 
 /** Asked once after the guard is ended (on Today or the block screen): keep the to-do reminders? */
 async function askReminders() {
@@ -59,7 +58,7 @@ export function BackHome({ nav, info, rec, rows, guard }: { nav: Nav; info: DayI
   return (
     <Screen
       title="Back home"
-      subtitle={DATE.format(new Date())}
+      subtitle={guardDateLabel()}
       right={
         <button onClick={() => nav.open('settings')} aria-label="Settings" className="mt-1 flex h-12 w-12 items-center justify-center rounded-full text-ink-soft active:bg-line/60">
           <Settings size={23} />

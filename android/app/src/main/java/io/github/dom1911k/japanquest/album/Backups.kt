@@ -39,6 +39,10 @@ object BackupPlan {
     const val DAILY = "japan-quest-"
     /** Round 6: written once before the album update. Listed with the others, never rotated away. */
     const val PRE_PHOTOS = "pre-photos-"
+    /** Round 7: the full backup before the to-do rhythms were updated. Never rotated either. */
+    const val PRE_RHYTHMS = "pre-rhythms-"
+    /** Every backup file the app lists. */
+    val PREFIXES = listOf(DAILY, PRE_PHOTOS, PRE_RHYTHMS)
 }
 
 /**
@@ -122,7 +126,7 @@ object Backups {
         ctx.contentResolver.query(collection, projection, "${MediaStore.MediaColumns.RELATIVE_PATH}=?", arrayOf(FOLDER), null)?.use { c ->
             while (c.moveToNext()) {
                 val name = c.getString(1) ?: continue
-                if (!(name.startsWith(BackupPlan.DAILY) || name.startsWith(BackupPlan.PRE_PHOTOS)) || !name.endsWith(".json")) continue
+                if (BackupPlan.PREFIXES.none { name.startsWith(it) } || !name.endsWith(".json")) continue
                 out += BackupPlan.File(c.getLong(0), name, c.getLong(2) * 1000) to c.getLong(3)
             }
         }

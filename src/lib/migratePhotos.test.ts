@@ -155,3 +155,49 @@ describe('quests and their photos', () => {
     expect(await db.photos.get(old.id)).toEqual(old);
   });
 });
+
+describe('the rhythm update (round 7)', () => {
+  const old = [
+    { id: 'fin', title: 'Finasteride', order: 0, schedule: { type: 'everyN', n: 2, anchor: '2026-12-12' }, showOn: 'all', carryOver: false, since: '2026-12-12' },
+    { id: 'water', title: 'Water plants', order: 1, schedule: { type: 'afterDone', n: 3 }, showOn: 'all', carryOver: false, since: '2026-12-05' },
+    { id: 'moved', title: 'Moved 15 min', order: 2, schedule: { type: 'daily' }, showOn: 'all', carryOver: false, since: '2026-12-01' },
+  ];
+  const put = async () => {
+    await db.todos.bulkPut(old as never[]);
+    await db.days.put({ day: '2026-12-08', done: { water: at('2026-12-08T09:00') } } as never);
+  };
+
+  it('backs up first, then makes both old rhythms "every n days", and leaves ticks alone', async () => {
+    const { migrateRhythms } = await import('./migratePhotos');
+    await put();
+    const days = await db.days.toArray();
+    const { d, calls } = deps({ backup: vi.fn(async () => void calls.push(`backup:${(await db.todos.get('fin'))!.schedule.type}`)) });
+    expect(await migrateRhythms(d)).toBe('done');
+    expect(calls).toEqual(['backup:everyN']);
+    expect((await db.todos.get('fin'))!.schedule).toEqual({ type: 'interval', n: 2, start: '2026-12-12' });
+    expect((await db.todos.get('water'))!.schedule).toEqual({ type: 'interval', n: 3, start: '2026-12-05' });
+    expect((await db.todos.get('moved'))!.schedule).toEqual({ type: 'daily' });
+    expect(await db.days.toArray()).toEqual(days);
+    expect(await migrateRhythms(deps().d)).toBe('already');
+  });
+
+  it('a failure changes nothing and says so', async () => {
+    const { migrateRhythms, RHYTHMS_NOTICE } = await import('./migratePhotos');
+    await put();
+    const { d } = deps({ failInside: () => { throw new Error('boom'); } });
+    expect(await migrateRhythms(d)).toBe('failed');
+    expect(d.notify).toHaveBeenCalledWith(RHYTHMS_NOTICE);
+    expect(RHYTHMS_NOTICE).toBe('Couldn’t update the to-dos. Nothing was lost.');
+    expect((await db.todos.get('fin'))!.schedule).toEqual(old[0].schedule);
+    expect(await getMeta('rhythmsMigrated', false)).toBe(false);
+  });
+
+  it('an older backup is restored through the same mapping', async () => {
+    await put();
+    const web = await exportWeb();
+    await Promise.all(db.tables.map((t) => t.clear()));
+    await importWeb(web);
+    expect((await db.todos.get('fin'))!.schedule).toEqual({ type: 'interval', n: 2, start: '2026-12-12' });
+    expect(await getMeta('rhythmsMigrated', false)).toBe(true);
+  });
+});

@@ -97,8 +97,9 @@ export function buildHealth({ status: s, remindTimes }: HealthInput): Health {
     row({
       key: 'notifications',
       title: 'Notifications',
-      why: 'Needed for reminders',
-      level: 'required',
+      // A to-do with a remind time (a pill) must be heard; the evening reminder alone can wait.
+      why: remindTimes ? 'Required: a to-do has a remind time' : 'Recommended, for the evening reminder',
+      level: remindTimes ? 'required' : 'recommended',
       ok: s.notificationsAllowed,
       effect: 'reminders stay silent',
       off: 'are off',

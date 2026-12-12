@@ -8,33 +8,84 @@ import { ask } from '../components/Confirm';
 import { toast } from '../components/Toast';
 import { archiveTodo, db, reorderTodos, saveTodo } from '../lib/db';
 import { Guard } from '../lib/guard';
-import { MAX_N, previewDates, previewLabel, rhythmLabel, type Schedule, type ShowOn, type Todo } from '../lib/todos';
+import { MAX_N, migrateTodo, nextShort, previewDates, previewLabel, previewWords, rhythmLabel, savedWords, sinceLabel, type Schedule, type ShowOn, type Ticks, type Todo, type TodoDay } from '../lib/todos';
+import { addDays, afterMidnightNote } from '../lib/trip';
+import { useGuardStatus } from '../lib/useGuardStatus';
 import { useDayKey, useTrip } from '../lib/useToday';
+import { useTodos } from '../lib/useTodos';
 
 /** Settings → To-dos: add, rename, reorder and delete, each with its own rhythm. */
 export function TodosScreen({ nav }: { nav: Nav }) {
   const todos = useLiveQuery(() => db.todos.orderBy('order').toArray(), []);
-  const list = todos?.filter((t) => !t.archived);
+  const list = todos?.filter((t) => !t.archived).map((t) => migrateTodo(t));
+  const today = useDayKey();
+  const rows = useTodos(today)?.rows;
+  const { status } = useGuardStatus();
+  const notificationsOff = status?.notificationsAllowed === false;
   const [editing, setEditing] = useState<Todo | 'new' | null>(null);
+  const rowOf = (id: string) => rows?.find((r) => r.todo.id === id);
 
   return (
     <Screen title="To-dos" onBack={nav.back}>
       <p className="px-1 text-[15px] text-ink-soft">
         Each with its own rhythm. Today shows only the ones due that day. The sit is the guard’s own and always comes first.
       </p>
-      {!list ? <Skeleton blocks={['h-16', 'h-16', 'h-16']} /> : <SortableList list={list} onOpen={setEditing} />}
+      {!list ? (
+        <Skeleton blocks={['h-16', 'h-16', 'h-16']} />
+      ) : (
+        <SortableList list={list} onOpen={setEditing} stateOf={(id) => rowOf(id)?.state} today={today} notificationsOff={notificationsOff} />
+      )}
       <Button kind="outline" className="w-full" onClick={() => setEditing('new')}>
         <Plus size={18} /> Add to-do
       </Button>
       {editing && list && (
-        <TodoSheet todo={editing === 'new' ? undefined : editing} all={list} onClose={() => setEditing(null)} />
+        <TodoSheet
+          todo={editing === 'new' ? undefined : editing}
+          ticks={editing === 'new' ? new Map() : (rowOf(editing.id)?.ticks ?? new Map())}
+          all={list}
+          notificationsOff={notificationsOff}
+          onClose={() => setEditing(null)}
+        />
       )}
     </Screen>
   );
 }
 
 /** The list, with a handle on each row to drag it up or down. */
-function SortableList({ list, onOpen }: { list: Todo[]; onOpen: (t: Todo) => void }) {
+/** "Reminder won't sound": shown with a remind time while Android's notifications for the app are off. */
+function SilentReminder() {
+  return (
+    <p className="text-[13px] leading-snug text-kin">
+      Reminder won’t sound: notifications are off ·{' '}
+      <button onClick={() => void Guard.openSetting({ kind: 'appNotifications' })} className="min-h-8 font-semibold text-indigo underline underline-offset-2">
+        Fix
+      </button>
+    </p>
+  );
+}
+
+/** Where it stands today, for the list: "due today", "since yesterday", "next Tue". */
+function standing(state: TodoDay | undefined, today: string): string {
+  if (!state) return '';
+  if (state.since && !state.done) return ` · ${sinceLabel(state.since, today)}`;
+  if (state.due && !state.done) return ' · due today';
+  const next = nextShort(state.next, today);
+  return next ? ` · next ${next}` : '';
+}
+
+function SortableList({
+  list,
+  onOpen,
+  stateOf,
+  today,
+  notificationsOff,
+}: {
+  list: Todo[];
+  onOpen: (t: Todo) => void;
+  stateOf: (id: string) => TodoDay | undefined;
+  today: string;
+  notificationsOff: boolean;
+}) {
   const rows = useRef<(HTMLDivElement | null)[]>([]);
   const [drag, setDrag] = useState<{ from: number; startY: number; dy: number; h: number } | null>(null);
   const target = drag ? Math.max(0, Math.min(list.length - 1, drag.from + Math.round(drag.dy / drag.h))) : -1;
@@ -83,22 +134,26 @@ function SortableList({ list, onOpen }: { list: Todo[]; onOpen: (t: Todo) => voi
           >
             <GripVertical size={20} />
           </button>
-          <button onClick={() => onOpen(t)} className="flex min-h-16 min-w-0 flex-1 items-center gap-2 py-2.5 pr-3 text-left active:bg-line/40">
-            <span className="min-w-0 flex-1">
-              <span className="block text-[16px] leading-snug">{t.title}</span>
-              <span className="block text-[13px] text-ink-faint">
-                {rhythmLabel(t)}
-                {t.carryOver ? ' · keeps until done' : ''}
+          <div className="min-w-0 flex-1 py-2.5 pr-3">
+            <button onClick={() => onOpen(t)} className="flex min-h-11 w-full min-w-0 items-center gap-2 text-left active:bg-line/40">
+              <span className="min-w-0 flex-1">
+                <span className="block text-[16px] leading-snug">{t.title}</span>
+                <span className="block text-[13px] text-ink-faint">
+                  {rhythmLabel(t)}
+                  {t.carryOver && t.schedule.type !== 'interval' ? ' · keeps until done' : ''}
+                  {standing(stateOf(t.id), today)}
+                </span>
               </span>
-            </span>
-            {t.remindAt && (
-              <span className="flex items-center gap-1 text-[13px] text-ink-faint">
-                <BellRing size={14} /> {t.remindAt}
-              </span>
-            )}
-            {t.photo && <Camera size={15} className="text-ink-faint" />}
-            <ChevronRight size={18} className="text-ink-faint" />
-          </button>
+              {t.remindAt && (
+                <span className="flex items-center gap-1 text-[13px] text-ink-faint">
+                  <BellRing size={14} /> {t.remindAt}
+                </span>
+              )}
+              {t.photo && <Camera size={15} className="text-ink-faint" />}
+              <ChevronRight size={18} className="text-ink-faint" />
+            </button>
+            {t.remindAt && notificationsOff && <SilentReminder />}
+          </div>
         </div>
       ))}
       {list.length === 0 && <p className="px-4 py-5 text-center text-[15px] text-ink-soft">No to-dos. Add one below.</p>}
@@ -107,36 +162,48 @@ function SortableList({ list, onOpen }: { list: Todo[]; onOpen: (t: Todo) => voi
 }
 
 type Kind = Schedule['type'];
+type StartPick = 'today' | 'tomorrow' | 'date';
 const WEEK = [1, 2, 3, 4, 5, 6, 0];
 const WD = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 /** Add or edit one to-do: a title, then the rhythm in plain words, with the next five days it's due. */
-function TodoSheet({ todo, all, onClose }: { todo?: Todo; all: Todo[]; onClose: () => void }) {
+function TodoSheet({ todo, ticks, all, notificationsOff, onClose }: { todo?: Todo; ticks: Ticks; all: Todo[]; notificationsOff: boolean; onClose: () => void }) {
+  // "Today" is the guard day: until 04:00 that's still the day before.
   const today = useDayKey();
+  const tomorrow = addDays(today, 1);
   const { trip } = useTrip();
   const s = todo?.schedule;
   const [title, setTitle] = useState(todo?.title ?? '');
   const [kind, setKind] = useState<Kind>(s?.type ?? 'daily');
-  const [n, setN] = useState(s?.type === 'everyN' || s?.type === 'afterDone' ? s.n : 2);
-  const [anchor, setAnchor] = useState(s?.type === 'everyN' ? s.anchor : today);
-  const [after, setAfter] = useState(s?.type === 'afterDone' ? s.n : 3);
+  const [n, setN] = useState(s?.type === 'interval' ? s.n : 2);
+  const was = s?.type === 'interval' ? s.start : undefined;
+  const [pick, setPick] = useState<StartPick>(!was || was === today ? 'today' : was === tomorrow ? 'tomorrow' : 'date');
+  const [date, setDate] = useState(was ?? today);
   const [days, setDays] = useState<number[]>(s?.type === 'weekdays' ? s.days : []);
   const [showOn, setShowOn] = useState<ShowOn>(todo?.showOn ?? 'all');
   const [carryOver, setCarryOver] = useState(todo?.carryOver ?? false);
   const [remind, setRemind] = useState(todo?.remindAt ?? '');
   const [photo, setPhoto] = useState(todo?.photo ?? false);
 
+  const start = pick === 'today' ? today : pick === 'tomorrow' ? tomorrow : date || today;
+  // A first day chosen now wins over earlier ticks; one left as it was keeps counting from them.
+  const startChosen = s?.type !== 'interval' || start !== s.start;
   const schedule: Schedule =
-    kind === 'everyN'
-      ? { type: 'everyN', n: Math.max(2, Math.min(MAX_N, n || 2)), anchor: anchor || today }
-      : kind === 'afterDone'
-        ? { type: 'afterDone', n: Math.max(1, Math.min(MAX_N, after || 1)) }
-        : kind === 'weekdays'
-          ? { type: 'weekdays', days }
-          : { type: 'daily' };
+    kind === 'interval'
+      ? {
+          type: 'interval',
+          n: Math.max(1, Math.min(MAX_N, n || 2)),
+          start,
+          ...(startChosen ? { setAt: Date.now() } : s?.type === 'interval' && s.setAt ? { setAt: s.setAt } : {}),
+        }
+      : kind === 'weekdays'
+        ? { type: 'weekdays', days }
+        : { type: 'daily' };
   const work = new Set(trip?.workdays ?? []);
-  const start = kind === 'everyN' && schedule.type === 'everyN' && schedule.anchor > today ? schedule.anchor : today;
-  const preview = previewDates({ schedule, showOn }, start, work, 5);
+  const preview = previewDates({ schedule, showOn }, today, ticks, work, 5);
+  const first = !todo || (kind === 'interval' && startChosen);
+  const words = previewWords(preview, today, first);
+  const midnight = afterMidnightNote();
   const ok = title.trim().length > 0 && (kind !== 'weekdays' || days.length > 0);
 
   const save = async () => {
@@ -146,16 +213,17 @@ function TodoSheet({ todo, all, onClose }: { todo?: Todo; all: Todo[]; onClose: 
       order: todo?.order ?? Math.max(-1, ...all.map((x) => x.order)) + 1,
       schedule,
       showOn,
-      carryOver,
+      carryOver: kind === 'interval' ? false : carryOver,
       remindAt: remind || undefined,
       photo,
       since: todo?.since ?? today,
     };
     await saveTodo(t);
     onClose();
+    toast(savedWords(t.title, preview, today, first), 4000);
     // The first reminder time: exact alarms need Android's OK (else they may come a few minutes late).
-    const first = t.remindAt && !all.some((x) => x.remindAt && x.id !== t.id);
-    if (first && !(await Guard.exactAlarms()).allowed) {
+    const firstTime = t.remindAt && !all.some((x) => x.remindAt && x.id !== t.id);
+    if (firstTime && !(await Guard.exactAlarms()).allowed) {
       const yes = await ask({
         title: 'Reminders on the minute?',
         text: 'Android asks before an app may set exact alarms. With it, a reminder comes exactly at its time. Without it, it can come a few minutes late.',
@@ -178,28 +246,20 @@ function TodoSheet({ todo, all, onClose }: { todo?: Todo; all: Todo[]; onClose: 
   const radio = (k: Kind, children: React.ReactNode) => (
     <label className={`flex min-h-12 items-center gap-3 rounded-xl border px-3 py-2 ${kind === k ? 'border-indigo bg-indigo-soft/50' : 'border-line'}`}>
       <input type="radio" name="rhythm" checked={kind === k} onChange={() => setKind(k)} className="h-5 w-5 shrink-0 accent-indigo" />
-      <span className="flex flex-1 flex-wrap items-center gap-x-2 gap-y-1 text-[16px]">{children}</span>
+      <span className="flex flex-1 flex-wrap items-center gap-x-2 gap-y-1.5 text-[16px]">{children}</span>
     </label>
   );
-  // Typing in an option's field picks that option.
-  const num = (k: Kind, value: number, set: (v: number) => void, min: number, label: string) => (
-    <input
-      type="number"
-      inputMode="numeric"
-      min={min}
-      max={MAX_N}
-      aria-label={label}
-      value={value || ''}
-      onFocus={(e) => {
-        setKind(k);
-        e.target.select();
+  const chip = (on: boolean, label: React.ReactNode, onClick: () => void) => (
+    <button
+      onClick={(e) => {
+        e.preventDefault();
+        setKind('interval');
+        onClick();
       }}
-      onChange={(e) => {
-        setKind(k);
-        set(Number(e.target.value));
-      }}
-      className="h-10 w-16 rounded-lg border border-line bg-white px-2 text-center text-[16px] tabular-nums outline-none focus:border-indigo/50"
-    />
+      className={`min-h-10 rounded-full border px-3 text-[14px] font-semibold ${on ? 'border-indigo bg-indigo-soft text-indigo' : 'border-line text-ink-soft'}`}
+    >
+      {label}
+    </button>
   );
   const seg = (v: ShowOn, label: string) => (
     <button
@@ -234,23 +294,46 @@ function TodoSheet({ todo, all, onClose }: { todo?: Todo; all: Todo[]; onClose: 
           <p className="text-[13px] font-bold tracking-wider text-ink-faint">HOW OFTEN</p>
           {radio('daily', 'Every day')}
           {radio(
-            'everyN',
+            'interval',
             <>
-              Every {num('everyN', n, setN, 2, 'Every how many days')} days, starting
-              <input
-                type="date"
-                aria-label="Starting"
-                value={anchor}
-                onFocus={() => setKind('everyN')}
-                onChange={(e) => {
-                  setKind('everyN');
-                  setAnchor(e.target.value);
-                }}
-                className="h-10 rounded-lg border border-line bg-white px-2 text-[15px] outline-none focus:border-indigo/50"
-              />
+              <span className="flex items-center gap-2">
+                Every
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  min={1}
+                  max={MAX_N}
+                  aria-label="Every how many days"
+                  value={n || ''}
+                  onFocus={(e) => {
+                    setKind('interval');
+                    e.target.select();
+                  }}
+                  onChange={(e) => {
+                    setKind('interval');
+                    setN(Number(e.target.value));
+                  }}
+                  className="h-10 w-16 rounded-lg border border-line bg-white px-2 text-center text-[16px] tabular-nums outline-none focus:border-indigo/50"
+                />
+                {n === 1 ? 'day' : 'days'}
+              </span>
+              <span className="w-full text-[14px] text-ink-soft">First time:</span>
+              <span className="flex flex-wrap gap-1.5">
+                {chip(pick === 'today', `Today · ${previewLabel(today)}`, () => setPick('today'))}
+                {chip(pick === 'tomorrow', `Tomorrow · ${previewLabel(tomorrow)}`, () => setPick('tomorrow'))}
+                {chip(pick === 'date', pick === 'date' && date ? previewLabel(date) : 'Pick a date', () => setPick('date'))}
+              </span>
+              {kind === 'interval' && pick === 'date' && (
+                <input
+                  type="date"
+                  aria-label="First time"
+                  value={date}
+                  onChange={(e) => setDate(e.target.value)}
+                  className="h-10 rounded-lg border border-line bg-white px-2 text-[15px] outline-none focus:border-indigo/50"
+                />
+              )}
             </>,
           )}
-          {radio('afterDone', <>{num('afterDone', after, setAfter, 1, 'Days after the last time')} days after I last did it</>)}
           {radio(
             'weekdays',
             <>
@@ -272,12 +355,19 @@ function TodoSheet({ todo, all, onClose }: { todo?: Todo; all: Todo[]; onClose: 
               </span>
             </>,
           )}
+          {midnight && <p className="px-1 text-[13px] leading-snug text-ink-faint">{midnight}</p>}
         </div>
 
-        <div className="rounded-xl bg-washi px-3 py-2.5">
-          <p className="text-[13px] text-ink-faint">Next due</p>
-          <p className="text-[15px] leading-snug">{preview.length ? preview.map(previewLabel).join(' · ') : 'Not in the next year'}</p>
-          {kind === 'afterDone' && <p className="mt-0.5 text-[12px] text-ink-faint">If you do it each time it’s due.</p>}
+        <div className="rounded-xl border border-indigo/25 bg-indigo-soft/40 px-3 py-3" aria-live="polite">
+          <p className="text-[17px] leading-snug">
+            {words.head && <span className="text-ink-soft">{words.head} </span>}
+            <strong className="font-semibold text-indigo">{words.strong}</strong>
+            <span className="text-ink-soft">{words.tail}</span>
+          </p>
+          {words.then && <p className="mt-0.5 text-[15px] text-ink-soft">{words.then}</p>}
+          <p className="mt-1 text-[12px] text-ink-faint">
+            {kind === 'interval' ? 'If you tick it each time it’s due. Ticking early counts from that day; missed, it stays until ticked.' : 'An early tick counts for that day only.'}
+          </p>
         </div>
 
         <div className="space-y-1.5">
@@ -290,23 +380,26 @@ function TodoSheet({ todo, all, onClose }: { todo?: Todo; all: Todo[]; onClose: 
         </div>
 
         <div className="divide-y divide-line">
-          {toggle(carryOver, setCarryOver, 'Keep it until done', 'If I miss it, it stays on the next days, marked “since Mon”.')}
-          <label className="flex min-h-12 items-center gap-3">
-            <span className="min-w-0 flex-1">
-              <span className="block text-[16px]">Reminder</span>
-              <span className="block text-[13px] leading-snug text-ink-faint">A quiet notification on due days, if it isn’t ticked yet.</span>
-            </span>
-            {remind && (
-              <input
-                type="time"
-                aria-label="Reminder time"
-                value={remind}
-                onChange={(e) => setRemind(e.target.value)}
-                className="min-h-11 rounded-xl border border-line bg-white px-2 text-[16px] tabular-nums outline-none focus:border-indigo/50"
-              />
-            )}
-            <input type="checkbox" role="switch" checked={!!remind} onChange={(e) => setRemind(e.target.checked ? '09:00' : '')} className="h-6 w-6 shrink-0 accent-indigo" />
-          </label>
+          {kind !== 'interval' && toggle(carryOver, setCarryOver, 'Keep it until done', 'If I miss it, it stays on the next days, marked “since Mon”.')}
+          <div className="py-1">
+            <label className="flex min-h-12 items-center gap-3">
+              <span className="min-w-0 flex-1">
+                <span className="block text-[16px]">Reminder</span>
+                <span className="block text-[13px] leading-snug text-ink-faint">A quiet notification on due days, if it isn’t ticked yet.</span>
+              </span>
+              {remind && (
+                <input
+                  type="time"
+                  aria-label="Reminder time"
+                  value={remind}
+                  onChange={(e) => setRemind(e.target.value)}
+                  className="min-h-11 rounded-xl border border-line bg-white px-2 text-[16px] tabular-nums outline-none focus:border-indigo/50"
+                />
+              )}
+              <input type="checkbox" role="switch" checked={!!remind} onChange={(e) => setRemind(e.target.checked ? '09:00' : '')} className="h-6 w-6 shrink-0 accent-indigo" />
+            </label>
+            {remind && notificationsOff && <SilentReminder />}
+          </div>
           {toggle(photo, setPhoto, 'Can take a photo', 'A camera next to the tick, like the journal page.')}
         </div>
 

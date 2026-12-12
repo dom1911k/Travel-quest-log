@@ -19,6 +19,19 @@ class DayClockTest {
     }
 
     @Test
+    fun theDayTurnsAt4InEveryZone() {
+        // 00:30 and 03:59 still belong to the day before; 04:00 and 23:59 to their own. Same in Tokyo and Berlin.
+        for (zone in listOf(tokyo, berlin)) {
+            assertEquals("$zone 00:30", "2026-12-12", DayClock.dayKey(ms(zone, 2026, 12, 13, 0, 30), zone))
+            assertEquals("$zone 03:59", "2026-12-12", DayClock.dayKey(ms(zone, 2026, 12, 13, 3, 59), zone))
+            assertEquals("$zone 04:00", "2026-12-13", DayClock.dayKey(ms(zone, 2026, 12, 13, 4, 0), zone))
+            assertEquals("$zone 23:59", "2026-12-13", DayClock.dayKey(ms(zone, 2026, 12, 13, 23, 59), zone))
+            assertEquals(ms(zone, 2026, 12, 13, 4), DayClock.nextReset(ms(zone, 2026, 12, 13, 0, 30), zone))
+            assertEquals(ms(zone, 2026, 12, 14, 4), DayClock.nextReset(ms(zone, 2026, 12, 13, 4, 0), zone))
+        }
+    }
+
+    @Test
     fun dayStartIsLocal4am() {
         val now = ms(tokyo, 2026, 12, 11, 2, 30)
         assertEquals(ms(tokyo, 2026, 12, 10, 4), DayClock.dayStart(now, tokyo))

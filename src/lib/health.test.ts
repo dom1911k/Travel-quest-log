@@ -38,7 +38,7 @@ describe('guard health', () => {
       [{ notificationsAllowed: false }, 'notifications'],
     ];
     for (const [o, key] of cases) {
-      const h = buildHealth({ status: snap(o), remindTimes: false });
+      const h = buildHealth({ status: snap(o), remindTimes: true });
       expect(h.amber, key).toBe(true);
       expect(h.missing).toEqual([key]);
     }
@@ -48,6 +48,15 @@ describe('guard health', () => {
     const h = buildHealth({ status: snap({ accessibility: true, accessibilityRunning: false }), remindTimes: false });
     expect(h.missing).toEqual(['accessibility']);
     expect(h.rows[0].status).toMatch(/not running/);
+  });
+
+  it('needs notifications only once a to-do has a remind time; before that they are recommended', () => {
+    const without = buildHealth({ status: snap({ notificationsAllowed: false }), remindTimes: false });
+    expect(without.amber).toBe(false);
+    expect(without.rows.find((r) => r.key === 'notifications')).toMatchObject({ level: 'recommended', ok: false });
+    const withTimes = buildHealth({ status: snap({ notificationsAllowed: false }), remindTimes: true });
+    expect(withTimes.missing).toEqual(['notifications']);
+    expect(withTimes.rows.find((r) => r.key === 'notifications')).toMatchObject({ level: 'required', why: 'Required: a to-do has a remind time' });
   });
 
   it('needs exact alarms only when a to-do has a remind time', () => {
@@ -96,7 +105,7 @@ describe('guard health', () => {
 
   it('words the calm line for several items', () => {
     const t0 = 0;
-    const h = buildHealth({ status: snap({ accessibilityRunning: false, notificationsAllowed: false }), remindTimes: false });
+    const h = buildHealth({ status: snap({ accessibilityRunning: false, notificationsAllowed: false }), remindTimes: true });
     const long = longMissing(h, trackMissing({}, h.missing, t0), t0 + 2 * HOUR);
     expect(calmLine(long)).toBe('Accessibility service isn’t running (and 1 more), so nothing is blocked.');
     expect(calmLine([])).toBeNull();
