@@ -122,6 +122,12 @@ class BlockActivity : AppCompatActivity() {
             reasonDraft = ""
             notice = null
         }
+        // This screen closes when it leaves, so say here why the last pass didn't come.
+        val left = passLeft
+        if (left != null && left.first == p && SystemClock.elapsedRealtime() - left.second < 10 * 60_000L) {
+            notice = "You left the screen, so the pass was cancelled."
+        }
+        passLeft = null
         pkg = p
         label = if (p.isEmpty()) "This app" else Apps.label(this, p)
         render()
@@ -130,6 +136,7 @@ class BlockActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         visibleFor = pkg
+        visibleAt = SystemClock.elapsedRealtime()
         handler.removeCallbacks(refresher)
         handler.post(refresher)
     }
@@ -143,13 +150,17 @@ class BlockActivity : AppCompatActivity() {
     override fun onStop() {
         super.onStop()
         // Leaving the block screen cancels a pass that is still waiting.
-        val w = wait ?: return
-        wait = null
-        handler.removeCallbacks(tick)
-        window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        GuardState.logCancelledPass(this, pkg, w.reason, w.waitMs, SystemClock.elapsedRealtime() - w.startedAt)
-        notice = "You left the screen, so the pass was cancelled."
-        render()
+        val w = wait
+        if (w != null) {
+            wait = null
+            handler.removeCallbacks(tick)
+            window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            GuardState.logCancelledPass(this, pkg, w.reason, w.waitMs, SystemClock.elapsedRealtime() - w.startedAt)
+            passLeft = pkg to SystemClock.elapsedRealtime()
+        }
+        // Gone for good: the next block is a fresh launch. Android 14+ may refuse to bring a
+        // stopped block screen back to the front, so there must never be one to bring back.
+        if (!isChangingConfigurations) finish()
     }
 
     override fun onDestroy() {
@@ -548,6 +559,12 @@ class BlockActivity : AppCompatActivity() {
 
         /** The blocked package the block screen is showing right now, if it is in front. */
         @Volatile var visibleFor: String? = null
+
+        /** When it last became visible (elapsedRealtime), for the service's diagnostics. */
+        @Volatile var visibleAt = 0L
+
+        /** The app whose pass was cancelled by leaving the screen, and when. */
+        @Volatile private var passLeft: Pair<String, Long>? = null
 
         /** Daytime colours, for the other native screens (jpdb, trip book). */
         val WASHI = Palette.DAY.washi

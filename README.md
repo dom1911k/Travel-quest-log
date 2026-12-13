@@ -470,6 +470,31 @@ Europe/Berlin, with checks at 00:30, 03:59, 04:00 and 23:59.
   **"Reminder won't sound: notifications are off · Fix"** (in the list and the editor), and Guard
   health then counts Notifications as **required**. Without a remind time it's recommended.
 
+## Hotfix 0.4.2: a blocked app stays blocked
+
+The bug: Chrome → block screen → Home → Chrome again opened Chrome normally. Android doesn't always
+report an app that is already running coming back to the front, and it may refuse to bring a
+stopped block screen back. Both paths are fixed:
+
+- **A watchdog.** While the screen is on, once a second, the accessibility service reads which app
+  is in front from the windows on screen (usage events if the window list isn't available) and
+  decides the same way as before. It also looks whenever the windows on screen change. It stops
+  when the screen goes off, and while the block screen is up there's nothing to check.
+- **A fresh block screen every time.** The block screen closes itself as soon as it leaves the
+  screen, so every block is a new launch. Leaving still cancels a waiting pass; the next block
+  screen says so.
+- **A fallback that checks the screen.** 900 ms after a block, if the block screen isn't up and
+  the app really is still on screen, the phone goes Home and the block screen is tried once more.
+- **Split screen and picture-in-picture count.** A blocked app with any window on screen is
+  blocked: split screen goes Home first so the block screen opens full screen; a
+  picture-in-picture window is closed.
+- **Diagnostics** (Settings → Diagnostics → Service lifecycle): every block with its trigger
+  (`event`, `windows`, `watchdog`, `screen`, `recheck`), whether the block screen showed and how
+  fast, and `watchdog_caught: <app>` whenever the watchdog found an app that no event reported.
+
+The decision is a pure function with unit tests (`FrontRulesTest`). The checklist for the phone is
+in [docs/guard-tests.md](docs/guard-tests.md).
+
 ## Testing on the Pixel
 
 1. Install, open **Japan Quest** → **Set up the guard** → turn on **Usage access**, **Notification

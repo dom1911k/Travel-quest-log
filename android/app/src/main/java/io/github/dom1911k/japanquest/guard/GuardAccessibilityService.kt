@@ -1,24 +1,33 @@
 package io.github.dom1911k.japanquest.guard
 
 import android.accessibilityservice.AccessibilityService
+import android.app.KeyguardManager
 import android.app.admin.DevicePolicyManager
+import android.app.usage.UsageEvents
+import android.app.usage.UsageStatsManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import android.os.SystemClock
 import android.provider.Settings
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import android.view.accessibility.AccessibilityWindowInfo
 import android.widget.Toast
 import androidx.core.content.ContextCompat
 import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * Watches which app comes to the front. A blocked app that isn't unlocked gets the block screen.
+ * Watches which app comes to the front. A blocked app that isn't unlocked gets the block screen,
+ * every time it comes to the front. Three ways in, because Android doesn't always send the first:
+ * the window event of an app opening, the windows on screen changing, and a 1-second watchdog that
+ * looks at the windows on screen while the screen is on.
  * Fails open: if this service is off, dead or throws, nothing is blocked.
  */
 class GuardAccessibilityService : AccessibilityService() {
@@ -35,7 +44,30 @@ class GuardAccessibilityService : AccessibilityService() {
     private var sitCheckedDay: String? = null
     private val myLabel by lazy { applicationInfo.loadLabel(packageManager).toString() }
 
-    private val recheckRunnable = Runnable { safely { currentPkg?.let { evaluate(it) } } }
+    private val recheckRunnable = Runnable { safely { evaluate("recheck") } }
+
+    // Windows change in bursts (a window opening, focus moving, a picture-in-picture drag): look once.
+    private var windowsPending = false
+    private val windowsRunnable = Runnable {
+        windowsPending = false
+        safely { evaluate("windows") }
+    }
+
+    // The watchdog: once a second while the screen is on.
+    private var watching = false
+    private val watchdog = object : Runnable {
+        override fun run() {
+            if (!watching) return
+            safely { watch() }
+            handler.postDelayed(this, WATCH_MS)
+        }
+    }
+
+    // The block screen being launched (so a second trigger doesn't launch it again meanwhile).
+    private var launching: String? = null
+    private var launchingAt = 0L
+    private var frontSource = ""
+    private var sourceLoggedAt = 0L
 
     private val packageReceiver = object : BroadcastReceiver() {
         override fun onReceive(c: Context, i: Intent) {
@@ -48,7 +80,12 @@ class GuardAccessibilityService : AccessibilityService() {
     // Unlocking the phone onto a blocked app produces no window event for that app.
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(c: Context, i: Intent) {
-            recheck()
+            if (i.action == Intent.ACTION_SCREEN_OFF) {
+                stopWatchdog()
+                return
+            }
+            startWatchdog()
+            safely { evaluate("screen") }
             if (i.action == Intent.ACTION_USER_PRESENT) checkSit()
         }
     }
@@ -83,12 +120,14 @@ class GuardAccessibilityService : AccessibilityService() {
                 IntentFilter().apply {
                     addAction(Intent.ACTION_USER_PRESENT)
                     addAction(Intent.ACTION_SCREEN_ON)
+                    addAction(Intent.ACTION_SCREEN_OFF)
                 },
                 ContextCompat.RECEIVER_EXPORTED,
             )
             receiversOn = true
         }
         Thread { safely { addBrowsers() } }.start()
+        startWatchdog()
     }
 
     private fun addBrowsers() {
@@ -100,7 +139,15 @@ class GuardAccessibilityService : AccessibilityService() {
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        if (event == null || event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
+        if (event == null) return
+        if (event.eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED) {
+            if (!windowsPending) {
+                windowsPending = true
+                handler.postDelayed(windowsRunnable, 150)
+            }
+            return
+        }
+        if (event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
         val pkg = event.packageName?.toString() ?: return
         safely { logWindow(event, pkg) }
         if (pkg in Escape.SETTINGS || pkg in Escape.INSTALLERS) {
@@ -120,26 +167,145 @@ class GuardAccessibilityService : AccessibilityService() {
                 if (isCustomTab(cls)) tabSince = System.currentTimeMillis()
             }
             currentPkg = pkg
-            evaluate(pkg)
+            evaluate("event", eventPkg = pkg)
         }
     }
 
-    private fun evaluate(pkg: String) {
+    /**
+     * Looks at what is on screen and blocks, allows or does nothing.
+     * @param trigger what made us look: event, windows, watchdog, screen or recheck (for the log)
+     * @param eventPkg the app a window event just reported in front
+     * @param seen what the watchdog already read from the screen
+     * @param missed the watchdog found an app in front that no window event reported
+     */
+    private fun evaluate(trigger: String, eventPkg: String? = null, seen: FrontRules.Front? = null, missed: Boolean = false) {
         handler.removeCallbacks(recheckRunnable)
-        if (pkg == packageName) return
+        if (eventPkg == packageName) return
+        val prefs = GuardPrefs(this)
         // After the trip, once ended: nothing is blocked any more.
-        if (GuardPrefs(this).ended) return
+        if (prefs.ended) return
+        // Behind the lock screen nothing is in front; unlocking looks again (USER_PRESENT, watchdog).
+        if (keyguardLocked()) return
         Changes.applyDue(this)
-        if (!Blocklist.isBlocked(this, pkg)) return
         val now = System.currentTimeMillis()
-        val until = GuardState.unlockedUntil(this, pkg, now)
-        if (until > now) {
-            handler.postDelayed(recheckRunnable, until - now + 300)
-            return
+        val real = seen ?: frontNow()
+        val front = eventPkg ?: real?.pkg ?: if (real == null) currentPkg else null
+        val shown = real?.shown ?: listOfNotNull(front?.let { FrontRules.Shown(it) })
+        val v = FrontRules.decide(
+            FrontRules.Facts(front, shown, real?.split == true, packageName, ime(), BlockActivity.visibleFor, now),
+            blocked = { Blocklist.isBlocked(this, it, prefs) },
+            unlockedUntil = { GuardState.unlockedUntil(this, it, now) },
+            tabMayStay = { customTabMayStay(it, now) },
+        )
+        when (v.act) {
+            FrontRules.Act.ALLOW -> if (v.until > now) handler.postDelayed(recheckRunnable, v.until - now + 300)
+            FrontRules.Act.BLOCK -> block(v, trigger, missed = missed && v.pkg == front)
+            FrontRules.Act.NOTHING -> {}
         }
-        if (customTabMayStay(pkg, now)) return
-        block(pkg)
     }
+
+    // ---- The watchdog: resuming a running app may send no window event at all ----
+
+    private fun startWatchdog() {
+        if (watching) return
+        if (getSystemService(PowerManager::class.java)?.isInteractive == false) return
+        watching = true
+        handler.postDelayed(watchdog, WATCH_MS)
+    }
+
+    private fun stopWatchdog() {
+        watching = false
+        handler.removeCallbacks(watchdog)
+    }
+
+    private fun watch() {
+        // The block screen is up: nothing to do until it goes.
+        if (BlockActivity.visibleFor != null) return
+        if (GuardPrefs(this).ended || keyguardLocked()) return
+        val seen = frontNow() ?: return
+        // Our own app in front (and nothing beside it): nothing to do.
+        if (seen.shown.all { it.pkg == packageName }) return
+        val pkg = seen.pkg
+        val missed = pkg != null && pkg != currentPkg && pkg != SYSTEM_UI && pkg != ime()
+        if (missed) {
+            // The events missed a change of app. Learn its activity so a Custom Tab is still known.
+            currentPkg = pkg
+            currentActivity = seen.cls ?: resumedClass(pkg!!)
+            if (isCustomTab(currentActivity)) tabSince = System.currentTimeMillis()
+        }
+        evaluate("watchdog", seen = seen, missed = missed)
+    }
+
+    /**
+     * What is on screen now: the windows (needs flagRetrieveInteractiveWindows), or, if Android
+     * gives none, the latest activity resumed in the last 10 seconds. Null if neither knows.
+     */
+    private fun frontNow(): FrontRules.Front? {
+        val wins = try {
+            windows
+        } catch (e: Exception) {
+            null
+        }
+        if (!wins.isNullOrEmpty()) {
+            val list = wins.map { w ->
+                val app = w.type == AccessibilityWindowInfo.TYPE_APPLICATION
+                FrontRules.Win(
+                    app = app,
+                    pkg = if (app) rootOf(w)?.packageName?.toString() else null,
+                    focused = w.isFocused,
+                    active = w.isActive,
+                    pip = w.isInPictureInPictureMode,
+                    layer = w.layer,
+                    divider = w.type == AccessibilityWindowInfo.TYPE_SPLIT_SCREEN_DIVIDER,
+                )
+            }
+            val f = FrontRules.fromWindows(list)
+            if (f != null) return f.also { source("windows") }
+            // Windows, but none is an app (the shade pulled all the way down): nothing in front.
+            if (list.none { it.app }) return FrontRules.Front(null, emptyList()).also { source("windows") }
+        }
+        return FrontRules.fromUsage(usageEvents(10_000)).also { source(if (it == null) "none" else "usage") }
+    }
+
+    // Only the root node: its package is all we need, so don't make the app send its views too.
+    private fun rootOf(w: AccessibilityWindowInfo): AccessibilityNodeInfo? =
+        if (Build.VERSION.SDK_INT >= 33) w.getRoot(0) else w.root
+
+    /** Logs when the way we learn the front app changes (windows → usage events, say), once a minute at most. */
+    private fun source(s: String) {
+        if (s == frontSource) return
+        val t = SystemClock.elapsedRealtime()
+        if (frontSource.isNotEmpty() && t - sourceLoggedAt < 60_000) return
+        frontSource = s
+        sourceLoggedAt = t
+        DiagLog.service(this, "front_source: $s")
+    }
+
+    private fun usageEvents(ms: Long): List<FrontRules.Ev> {
+        val usm = getSystemService(UsageStatsManager::class.java) ?: return emptyList()
+        val now = System.currentTimeMillis()
+        val events = try {
+            usm.queryEvents(now - ms, now)
+        } catch (_: Exception) {
+            null
+        } ?: return emptyList()
+        val out = ArrayList<FrontRules.Ev>()
+        val e = UsageEvents.Event()
+        while (events.hasNextEvent()) {
+            events.getNextEvent(e)
+            val t = e.eventType
+            val p = e.packageName ?: continue
+            if (t == FrontRules.RESUMED || t == FrontRules.PAUSED || t == FrontRules.STOPPED) {
+                out += FrontRules.Ev(e.timeStamp, p, e.className, t)
+            }
+        }
+        return out
+    }
+
+    private fun resumedClass(pkg: String): String? =
+        FrontRules.fromUsage(usageEvents(10_000).filter { it.pkg == pkg })?.cls
+
+    private fun keyguardLocked() = getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == true
 
     private fun isCustomTab(cls: String?) = cls != null && cls.contains(".customtabs.")
 
@@ -149,12 +315,9 @@ class GuardAccessibilityService : AccessibilityService() {
      * changes the page without a window event. Unknown (toolbar not drawn yet) gets 3 seconds.
      */
     private fun customTabMayStay(pkg: String, now: Long): Boolean {
-        if (!isCustomTab(currentActivity)) return false
+        if (pkg != currentPkg || !isCustomTab(currentActivity)) return false
         val host = customTabHost(pkg)
-        val ok = when {
-            host != null -> WebHosts.allowed(host, GuardPrefs(this).allowedDomains)
-            else -> now - tabSince < 3000
-        }
+        val ok = FrontRules.tabMayStay(true, host, GuardPrefs(this).allowedDomains, now - tabSince)
         if (!ok) {
             DiagLog.service(this, "custom_tab_blocked: ${host ?: "unknown host"}")
             return false
@@ -173,22 +336,81 @@ class GuardAccessibilityService : AccessibilityService() {
             .firstNotNullOfOrNull { n -> n.text?.toString()?.let { WebHosts.hostOf(it) } }
     }
 
-    private fun block(pkg: String) {
+    /**
+     * Shows the block screen for v.pkg: a fresh one each time (it closes itself when it leaves the
+     * screen). In split screen, first Home, so it doesn't open into one half. A video in
+     * picture-in-picture floats over everything, so its window is closed.
+     */
+    private fun block(v: FrontRules.Verdict, trigger: String, retry: Boolean = false, missed: Boolean = false) {
+        val pkg = v.pkg ?: return
         if (BlockActivity.visibleFor == pkg) return
+        val t = SystemClock.elapsedRealtime()
+        if (launching == pkg && t - launchingAt < CHECK_MS) return // already on its way
+        launching = pkg
+        launchingAt = t
+        if (missed) DiagLog.service(this, "watchdog_caught: $pkg")
+        val how = when (v.where) {
+            FrontRules.Where.FRONT -> ""
+            FrontRules.Where.SPLIT -> ", split screen"
+            FrontRules.Where.PIP -> ", picture-in-picture"
+        }
+        DiagLog.service(this, "block: $pkg ($trigger$how${if (retry) ", retry" else ""})")
+        when (v.where) {
+            FrontRules.Where.FRONT -> launchBlock(pkg)
+            FrontRules.Where.SPLIT -> {
+                performGlobalAction(GLOBAL_ACTION_HOME)
+                handler.postDelayed({ safely { launchBlock(pkg) } }, 300)
+            }
+            FrontRules.Where.PIP -> {
+                closePip(pkg)
+                launchBlock(pkg)
+            }
+        }
+        handler.postDelayed({ safely { checkShown(v, trigger, retry, t) } }, CHECK_MS)
+    }
+
+    private fun launchBlock(pkg: String) {
         startActivity(
             Intent(this, BlockActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
                 .putExtra(BlockActivity.EXTRA_PKG, pkg),
         )
-        // If Android refused to show the block screen, at least leave the app.
-        handler.postDelayed({
-            safely {
-                if (currentPkg == pkg && BlockActivity.visibleFor != pkg) {
-                    DiagLog.service(this, "block_screen_missing: $pkg, went home")
-                    performGlobalAction(GLOBAL_ACTION_HOME)
-                }
-            }
-        }, 900)
+    }
+
+    /**
+     * 900 ms after a block: did the block screen come? If not and the app is really still on screen
+     * (read from the windows, not from the events), Android refused it: go Home and try once more.
+     */
+    private fun checkShown(v: FrontRules.Verdict, trigger: String, retry: Boolean, startedAt: Long) {
+        val pkg = v.pkg ?: return
+        if (launching == pkg && launchingAt == startedAt) launching = null
+        // Up now, or up since this attempt (and already left again).
+        if (BlockActivity.visibleFor == pkg || BlockActivity.visibleAt >= startedAt) {
+            DiagLog.service(this, "block_visible: $pkg after ${BlockActivity.visibleAt - startedAt} ms")
+            return
+        }
+        val real = frontNow()
+        // (After split screen we went Home ourselves: the block screen must be there regardless.)
+        if (v.where != FrontRules.Where.SPLIT && real != null && real.pkg != pkg && real.shown.none { it.pkg == pkg }) {
+            DiagLog.service(this, "block_not_shown: $pkg, no longer on screen")
+            return
+        }
+        val known = if (real == null) " (front app unknown)" else ""
+        DiagLog.service(this, "block_screen_missing: $pkg ($trigger)$known, went home${if (retry) "" else ", trying again"}")
+        performGlobalAction(GLOBAL_ACTION_HOME)
+        if (!retry) {
+            val again = if (v.where == FrontRules.Where.PIP) v else v.copy(where = FrontRules.Where.FRONT)
+            handler.postDelayed({ safely { block(again, trigger, retry = true) } }, 500)
+        }
+    }
+
+    /** Closes a picture-in-picture window (its Dismiss action, the same as dragging it to the X). */
+    private fun closePip(pkg: String) {
+        val root = windows.filter { it.isInPictureInPictureMode }.firstNotNullOfOrNull { w ->
+            w.root?.takeIf { it.packageName?.toString() == pkg }
+        }
+        val ok = root?.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_DISMISS.id) == true
+        DiagLog.service(this, if (ok) "pip_closed: $pkg" else "pip_close_failed: $pkg")
     }
 
     // ---- Escape protection: the Settings pages that would switch the guard off ----
@@ -261,6 +483,7 @@ class GuardAccessibilityService : AccessibilityService() {
 
     override fun onDestroy() {
         running = false
+        stopWatchdog()
         if (instance === this) instance = null
         handler.removeCallbacksAndMessages(null)
         if (receiversOn) {
@@ -287,7 +510,9 @@ class GuardAccessibilityService : AccessibilityService() {
         @Volatile var connectedAt = 0L
         @Volatile private var instance: GuardAccessibilityService? = null
         private const val MAX_TEXTS = 20
-        private const val SYSTEM_UI = "com.android.systemui"
+        private const val WATCH_MS = 1000L
+        private const val CHECK_MS = 900L
+        private const val SYSTEM_UI = FrontRules.SYSTEM_UI
         val SETTINGS_PACKAGES = setOf(
             "com.android.settings",
             "com.google.android.permissioncontroller",

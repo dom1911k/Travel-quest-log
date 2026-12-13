@@ -33,6 +33,7 @@
             android:excludeFromRecents="true"
             android:exported="false"
             android:launchMode="singleTask"
+            android:noHistory="true"
             android:screenOrientation="portrait"
             android:taskAffinity="${applicationId}.block"
             android:theme="@style/BlockTheme"
