@@ -74,6 +74,15 @@ object FrontRules {
         return Front(key.first, listOf(Shown(key.first)), key.second)
     }
 
+    /**
+     * The activity an app shows now: its latest one resumed in the recent usage events (paused
+     * since or not: a dialog from another app on top only pauses it), unless the one last known
+     * (from a window event at `knownAt`) is newer. Usage events are recorded even when an app comes
+     * back without any window event.
+     */
+    fun activityNow(recent: List<Ev>, pkg: String, known: String?, knownAt: Long = 0L): String? =
+        recent.filter { it.pkg == pkg && it.type == RESUMED && it.t > knownAt }.maxByOrNull { it.t }?.cls ?: known
+
     enum class Act { NOTHING, ALLOW, BLOCK }
 
     /** Where the blocked app is: in front, beside another app in split screen, or picture-in-picture. */
@@ -101,7 +110,7 @@ object FrontRules {
      *
      * @param blocked whether a package is on the blocklist
      * @param unlockedUntil until when the evening window or a pass unlocks it (≤ now: locked)
-     * @param tabMayStay whether the app in front is a Custom Tab showing an allowed site
+     * @param tabMayStay whether the app's window is a Custom Tab showing an allowed site (jpdb)
      */
     fun decide(
         f: Facts,
@@ -130,7 +139,8 @@ object FrontRules {
                 if (allow == null || until < allow.until) allow = Verdict(Act.ALLOW, c.pkg, c.where, until)
                 continue
             }
-            if (c.front && tabMayStay(c.pkg)) {
+            // A Custom Tab on jpdb may stay, also with another app's dialog over it (Google sign-in).
+            if (c.where != Where.PIP && tabMayStay(c.pkg)) {
                 if (allow == null) allow = Verdict(Act.ALLOW, c.pkg, c.where, 0L)
                 continue
             }

@@ -495,6 +495,13 @@ stopped block screen back. Both paths are fixed:
 The decision is a pure function with unit tests (`FrontRulesTest`). The checklist for the phone is
 in [docs/guard-tests.md](docs/guard-tests.md).
 
+**0.4.3: jpdb opens again.** jpdb is a Chrome Custom Tab, allowed while it shows jpdb. The guard
+knew a Chrome window was that tab only from the window event of it opening, and the new checks in
+0.4.2 also see the tab come back *without* one (its icon, Recents, "Open jpdb"), so they took it
+for Chrome and blocked it. Now which Chrome screen is showing comes from the usage events, which
+Android records either way, and the site is read from the tab's own window. A sign-in dialog from
+another app over the tab (Google's account chooser) no longer blocks it either.
+
 ## Testing on the Pixel
 
 1. Install, open **Japan Quest** → **Set up the guard** → turn on **Usage access**, **Notification

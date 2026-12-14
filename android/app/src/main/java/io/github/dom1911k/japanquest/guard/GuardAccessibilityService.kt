@@ -35,7 +35,9 @@ class GuardAccessibilityService : AccessibilityService() {
     private val handler = Handler(Looper.getMainLooper())
     private var lastKey = ""
     private var currentPkg: String? = null
-    private var currentActivity: String? = null
+    private var lastFront: String? = null
+    /** The last activity seen per app (window events, usage events), and when. */
+    private val activityOf = HashMap<String, Pair<String, Long>>()
     private var tabSince = 0L
     private var imePkg: String? = null
     private var imeCheckedAt = 0L
@@ -160,11 +162,11 @@ class GuardAccessibilityService : AccessibilityService() {
         safely {
             if (pkg == SYSTEM_UI || pkg == ime()) return@safely // shade, volume, keyboard: the app behind stays in front
             val cls = event.className?.toString() ?: ""
-            if (pkg != currentPkg) currentActivity = null
             // Popups and menus also send window events; only an activity changes what's in front.
-            if (cls.endsWith("Activity") && cls != currentActivity) {
-                currentActivity = cls
-                if (isCustomTab(cls)) tabSince = System.currentTimeMillis()
+            if (cls.endsWith("Activity")) {
+                val now = System.currentTimeMillis()
+                val was = activityOf.put(pkg, cls to now)?.first
+                if (isCustomTab(cls) && was != cls) tabSince = now
             }
             currentPkg = pkg
             evaluate("event", eventPkg = pkg)
@@ -191,6 +193,11 @@ class GuardAccessibilityService : AccessibilityService() {
         val real = seen ?: frontNow()
         val front = eventPkg ?: real?.pkg ?: if (real == null) currentPkg else null
         val shown = real?.shown ?: listOfNotNull(front?.let { FrontRules.Shown(it) })
+        // Something else came to the front: a Custom Tab whose toolbar isn't readable yet gets its 3 seconds.
+        if (front != lastFront) {
+            lastFront = front
+            tabSince = now
+        }
         val v = FrontRules.decide(
             FrontRules.Facts(front, shown, real?.split == true, packageName, ime(), BlockActivity.visibleFor, now),
             blocked = { Blocklist.isBlocked(this, it, prefs) },
@@ -227,12 +234,7 @@ class GuardAccessibilityService : AccessibilityService() {
         if (seen.shown.all { it.pkg == packageName }) return
         val pkg = seen.pkg
         val missed = pkg != null && pkg != currentPkg && pkg != SYSTEM_UI && pkg != ime()
-        if (missed) {
-            // The events missed a change of app. Learn its activity so a Custom Tab is still known.
-            currentPkg = pkg
-            currentActivity = seen.cls ?: resumedClass(pkg!!)
-            if (isCustomTab(currentActivity)) tabSince = System.currentTimeMillis()
-        }
+        if (missed) currentPkg = pkg // the events missed a change of app
         evaluate("watchdog", seen = seen, missed = missed)
     }
 
@@ -302,9 +304,6 @@ class GuardAccessibilityService : AccessibilityService() {
         return out
     }
 
-    private fun resumedClass(pkg: String): String? =
-        FrontRules.fromUsage(usageEvents(10_000).filter { it.pkg == pkg })?.cls
-
     private fun keyguardLocked() = getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == true
 
     private fun isCustomTab(cls: String?) = cls != null && cls.contains(".customtabs.")
@@ -315,7 +314,15 @@ class GuardAccessibilityService : AccessibilityService() {
      * changes the page without a window event. Unknown (toolbar not drawn yet) gets 3 seconds.
      */
     private fun customTabMayStay(pkg: String, now: Long): Boolean {
-        if (pkg != currentPkg || !isCustomTab(currentActivity)) return false
+        // Which of the app's activities is showing. jpdb's tab often comes back (its icon, Recents,
+        // "Open jpdb") with no window event, so ask the usage events rather than trust the last event.
+        val known = activityOf[pkg]
+        val cls = FrontRules.activityNow(usageEvents(10_000), pkg, known?.first, known?.second ?: 0L)
+        if (cls != null && cls != known?.first) {
+            activityOf[pkg] = cls to now
+            if (isCustomTab(cls)) tabSince = now
+        }
+        if (!isCustomTab(cls)) return false
         val host = customTabHost(pkg)
         val ok = FrontRules.tabMayStay(true, host, GuardPrefs(this).allowedDomains, now - tabSince)
         if (!ok) {
@@ -329,11 +336,18 @@ class GuardAccessibilityService : AccessibilityService() {
         return true
     }
 
+    /** The site in the app's toolbar, from any of its windows (a menu or a dialog may be on top). */
     private fun customTabHost(pkg: String): String? {
-        val root = rootInActiveWindow ?: return null
-        if (root.packageName?.toString() != pkg) return null
-        return root.findAccessibilityNodeInfosByViewId("$pkg:id/url_bar")
-            .firstNotNullOfOrNull { n -> n.text?.toString()?.let { WebHosts.hostOf(it) } }
+        val roots = try {
+            windows.filter { it.type == AccessibilityWindowInfo.TYPE_APPLICATION && !it.isInPictureInPictureMode }
+                .mapNotNull { rootOf(it) }
+        } catch (_: Exception) {
+            emptyList()
+        } + listOfNotNull(rootInActiveWindow)
+        return roots.filter { it.packageName?.toString() == pkg }.firstNotNullOfOrNull { root ->
+            root.findAccessibilityNodeInfosByViewId("$pkg:id/url_bar")
+                .firstNotNullOfOrNull { n -> n.text?.toString()?.let { WebHosts.hostOf(it) } }
+        }
     }
 
     /**

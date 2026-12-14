@@ -91,6 +91,47 @@ class FrontRulesTest {
     }
 
     @Test
+    fun aSignInDialogOverTheJpdbTabDoesntBlockIt() {
+        val gms = "com.google.android.gms"
+        tab = { it == chrome }
+        assertEquals(Act.ALLOW, decide(facts(gms, Shown(gms), Shown(chrome))).act)
+        // Plain Chrome behind the same dialog is still blocked.
+        tab = { false }
+        assertEquals(Verdict(Act.BLOCK, chrome, Where.SPLIT), decide(facts(gms, Shown(gms), Shown(chrome))))
+    }
+
+    @Test
+    fun theJpdbTabIsKnownAgainWhenItComesBackWithoutAWindowEvent() {
+        val tabCls = "org.chromium.chrome.browser.customtabs.CustomTabActivity"
+        val chromeCls = "org.chromium.chrome.browser.ChromeTabbedActivity"
+        // Back from Recents or its icon: no window event, but the usage events have the resume.
+        assertEquals(tabCls, FrontRules.activityNow(listOf(Ev(5, chrome, tabCls, FrontRules.RESUMED)), chrome, known = null))
+        assertEquals(tabCls, FrontRules.activityNow(listOf(Ev(5, chrome, tabCls, FrontRules.RESUMED)), chrome, known = chromeCls))
+        // Nothing recent: the last one known.
+        assertEquals(tabCls, FrontRules.activityNow(emptyList(), chrome, known = tabCls))
+        assertNull(FrontRules.activityNow(emptyList(), chrome, known = null))
+        // A dialog over it only paused it: still the tab.
+        assertEquals(
+            tabCls,
+            FrontRules.activityNow(listOf(Ev(5, chrome, tabCls, FrontRules.RESUMED), Ev(6, chrome, tabCls, FrontRules.PAUSED)), chrome, known = null),
+        )
+        // Chrome itself opened after the tab: Chrome, not the tab.
+        assertEquals(
+            chromeCls,
+            FrontRules.activityNow(
+                listOf(Ev(5, chrome, tabCls, FrontRules.RESUMED), Ev(6, chrome, tabCls, FrontRules.PAUSED), Ev(7, chrome, chromeCls, FrontRules.RESUMED)),
+                chrome,
+                known = tabCls,
+            ),
+        )
+        // A window event newer than the usage record wins ("Open jpdb" just after Chrome was blocked).
+        assertEquals(tabCls, FrontRules.activityNow(listOf(Ev(5, chrome, chromeCls, FrontRules.RESUMED)), chrome, known = tabCls, knownAt = 8))
+        assertEquals(chromeCls, FrontRules.activityNow(listOf(Ev(9, chrome, chromeCls, FrontRules.RESUMED)), chrome, known = tabCls, knownAt = 8))
+        // Other apps' events don't count.
+        assertEquals(tabCls, FrontRules.activityNow(listOf(Ev(9, launcher, "Home", FrontRules.RESUMED)), chrome, known = tabCls))
+    }
+
+    @Test
     fun aCustomTabWithoutItsToolbarYetGetsThreeSeconds() {
         assertTrue(FrontRules.tabMayStay(true, null, setOf("jpdb.io"), 2_999))
         assertFalse(FrontRules.tabMayStay(true, null, setOf("jpdb.io"), 3_000))

@@ -42,6 +42,17 @@ Write down the result of each case (✅ / ❌) and, for a ❌, the Service lifec
 8. **Again and again.** Repeat cases 1, 2 and 3 five times in a row each, without waiting.
    Every single time → block screen.
 
+## jpdb: must always open (it's a Chrome Custom Tab)
+
+9. Open **jpdb** from its icon → jpdb, no block screen. Use it for a minute (the guard checks
+   every second, so it must stay).
+10. Press Home, then open jpdb from its icon again → jpdb.
+11. The same, coming back through Recents.
+12. Open Chrome → block screen → **Open jpdb** → jpdb.
+13. Sign in with Google in jpdb (log out first if you're already signed in): the account chooser
+    and Google's pages stay open.
+14. In jpdb, follow a link to another site → block screen.
+
 ## Unlocked: everything is allowed
 
 During the evening window (or with an emergency pass), go through cases 1–7 again. Chrome opens
@@ -54,7 +65,5 @@ pass: it's shorter than waiting for the window to end.)
 
 - Our own app, the keyboard, the notification shade and the volume panel never bring up the
   block screen.
-- jpdb's own icon (a Chrome Custom Tab on jpdb.io) stays open; following a link away from jpdb in
-  it brings the block screen.
 - Starting an emergency pass and then leaving the block screen cancels it. The next block screen
   says "You left the screen, so the pass was cancelled."
